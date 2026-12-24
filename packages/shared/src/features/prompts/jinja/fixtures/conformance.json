@@ -1,0 +1,2349 @@
+{
+  "description": "Prompt templates with templateFormat jinja2. Every `expected` or `error` was produced by Python 3.13 with jinja2 3.1.6, jinja2.sandbox.SandboxedEnvironment() with default options, env.from_string(template).render(**variables). `divergences` lists the cases where Langfuse intentionally differs; `langfuse` is its result.",
+  "cases": [
+    {
+      "name": "text only",
+      "template": "Hello",
+      "variables": {},
+      "expected": "Hello"
+    },
+    {
+      "name": "variable",
+      "template": "Hello {{ name }}!",
+      "variables": {
+        "name": "Ann"
+      },
+      "expected": "Hello Ann!"
+    },
+    {
+      "name": "if elif else",
+      "template": "{% if no %}A{% elif count == 3 %}B{% else %}C{% endif %}",
+      "variables": {
+        "no": false,
+        "count": 3
+      },
+      "expected": "B"
+    },
+    {
+      "name": "undefined is falsy",
+      "template": "{% if missing %}A{% else %}B{% endif %}",
+      "variables": {},
+      "expected": "B"
+    },
+    {
+      "name": "empty list is falsy",
+      "template": "{% if empty %}A{% else %}B{% endif %}",
+      "variables": {
+        "empty": []
+      },
+      "expected": "B"
+    },
+    {
+      "name": "for",
+      "template": "{% for x in letters %}{{ x }}{% endfor %}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "abc"
+    },
+    {
+      "name": "for with loop index and last",
+      "template": "{% for x in letters %}{{ loop.index }}/{{ loop.length }}:{{ x }}{% if not loop.last %}, {% endif %}{% endfor %}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "1/3:a, 2/3:b, 3/3:c"
+    },
+    {
+      "name": "loop attributes",
+      "template": "{% for x in letters %}{{ loop.index0 }}{{ loop.revindex }}{{ loop.revindex0 }}{{ loop.first }}{{ loop.last }};{% endfor %}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "032TrueFalse;121FalseFalse;210FalseTrue;"
+    },
+    {
+      "name": "loop neighbours",
+      "template": "{% for x in letters %}[{{ loop.previtem }}{{ loop.nextitem }}]{% endfor %}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "[b][ac][b]"
+    },
+    {
+      "name": "loop cycle",
+      "template": "{% for x in letters %}{{ loop.cycle(\"odd\", \"even\") }} {% endfor %}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "odd even odd "
+    },
+    {
+      "name": "for else",
+      "template": "{% for x in empty %}x{% else %}none{% endfor %}",
+      "variables": {
+        "empty": []
+      },
+      "expected": "none"
+    },
+    {
+      "name": "for over undefined",
+      "template": "{% for x in missing %}x{% else %}none{% endfor %}",
+      "variables": {},
+      "expected": "none"
+    },
+    {
+      "name": "for over text",
+      "template": "{% for c in name %}{{ c }}-{% endfor %}",
+      "variables": {
+        "name": "Ann"
+      },
+      "expected": "A-n-n-"
+    },
+    {
+      "name": "for over dict",
+      "template": "{% for k in user %}{{ k }},{% endfor %}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "b,a,"
+    },
+    {
+      "name": "for over dict items method",
+      "template": "{% for k, v in user.items() %}{{ k }}={{ v }};{% endfor %}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "b=1;a=x;"
+    },
+    {
+      "name": "for over dict items filter",
+      "template": "{% for k, v in user|items %}{{ k }}={{ v }};{% endfor %}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "b=1;a=x;"
+    },
+    {
+      "name": "for with filter",
+      "template": "{% for u in users if u.on %}{{ loop.index }}{{ u.name }} {% endfor %}",
+      "variables": {
+        "name": "Ann",
+        "users": [
+          {
+            "name": "Bob",
+            "age": 30,
+            "on": true
+          },
+          {
+            "name": "al",
+            "age": 20,
+            "on": false
+          },
+          {
+            "name": "Cy",
+            "age": 25,
+            "on": true
+          }
+        ]
+      },
+      "expected": "1Bob 2Cy "
+    },
+    {
+      "name": "nested for",
+      "template": "{% for a in letters %}{% for b in numbers %}{{ a }}{{ b }} {% endfor %}{{ loop.index }}{% endfor %}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "numbers": [
+          3,
+          1,
+          2
+        ]
+      },
+      "expected": "a3 a1 a2 1b3 b1 b2 2c3 c1 c2 3"
+    },
+    {
+      "name": "set does not leak between iterations",
+      "template": "{% for x in letters %}{{ y }}{% set y = x %}{% endfor %}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": ""
+    },
+    {
+      "name": "set does not leak out of a loop",
+      "template": "{% set y = 0 %}{% for x in letters %}{% set y = x %}{% endfor %}{{ y }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "0"
+    },
+    {
+      "name": "range",
+      "template": "{% for i in range(3) %}{{ i }}{% endfor %}|{{ range(5, 1, -2)|list }}",
+      "variables": {},
+      "expected": "012|[5, 3]"
+    },
+    {
+      "name": "set",
+      "template": "{% set x = 1 %}{% set x = x + 1 %}{{ x }}",
+      "variables": {},
+      "expected": "2"
+    },
+    {
+      "name": "set unpacking",
+      "template": "{% set a, b = 1, 2 %}{{ a }}{{ b }}",
+      "variables": {},
+      "expected": "12"
+    },
+    {
+      "name": "set block",
+      "template": "{% set block %}hi {{ name }}{% endset %}[{{ block }}]",
+      "variables": {
+        "name": "Ann"
+      },
+      "expected": "[hi Ann]"
+    },
+    {
+      "name": "set in if is visible after it",
+      "template": "{% if yes %}{% set z = 1 %}{% endif %}{{ z }}",
+      "variables": {
+        "yes": true
+      },
+      "expected": "1"
+    },
+    {
+      "name": "default whitespace handling",
+      "template": "  {% if yes %}\n  A\n  {% endif %}\nB\n",
+      "variables": {
+        "yes": true
+      },
+      "expected": "  \n  A\n  \nB"
+    },
+    {
+      "name": "whitespace control",
+      "template": "{%- if yes -%}  A  {%- endif -%}  B",
+      "variables": {
+        "yes": true
+      },
+      "expected": "AB"
+    },
+    {
+      "name": "whitespace control on output",
+      "template": "A  {{- name -}}  B",
+      "variables": {
+        "name": "Ann"
+      },
+      "expected": "AAnnB"
+    },
+    {
+      "name": "one trailing newline is dropped",
+      "template": "A\n\n",
+      "variables": {},
+      "expected": "A\n"
+    },
+    {
+      "name": "crlf becomes lf",
+      "template": "a\r\nb{{ name }}\r\n",
+      "variables": {
+        "name": "Ann"
+      },
+      "expected": "a\nbAnn"
+    },
+    {
+      "name": "comment",
+      "template": "a{# {{ name }} #}b",
+      "variables": {
+        "name": "Ann"
+      },
+      "expected": "ab"
+    },
+    {
+      "name": "comment with whitespace control",
+      "template": "a {#- c -#} b",
+      "variables": {},
+      "expected": "ab"
+    },
+    {
+      "name": "raw",
+      "template": "{% raw %}{{ name }}{% endraw %}",
+      "variables": {
+        "name": "Ann"
+      },
+      "expected": "{{ name }}"
+    },
+    {
+      "name": "raw keeps quotes and backslashes",
+      "template": "{%- raw -%} \"a\\n\" {%- endraw -%}",
+      "variables": {},
+      "expected": "\"a\\n\""
+    },
+    {
+      "name": "braces in text literals",
+      "template": "{{ '{{' }} name {{ '}}' }}",
+      "variables": {
+        "name": "Ann"
+      },
+      "expected": "{{ name }}"
+    },
+    {
+      "name": "unmatched braces are text",
+      "template": "text } } } x",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "expected": "text } } } x"
+    },
+    {
+      "name": "values are not templates",
+      "template": "{{ syntax }}",
+      "variables": {
+        "syntax": "{{ name }}{% if 1 %}"
+      },
+      "expected": "{{ name }}{% if 1 %}"
+    },
+    {
+      "name": "undefined prints nothing",
+      "template": "{{ missing }}|{{ user.missing }}|",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "||"
+    },
+    {
+      "name": "attribute of undefined",
+      "template": "{{ missing.attr }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "item of undefined",
+      "template": "{{ missing[0] }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "default",
+      "template": "{{ missing|default(\"D\") }}|{{ missing|d(\"D\") }}|{{ missing|default }}|{{ user.missing|default(\"D\") }}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "D|D||D"
+    },
+    {
+      "name": "default for falsy values",
+      "template": "{{ blank|default(\"D\") }}|{{ blank|default(\"D\", true) }}|{{ none_value|default(\"D\") }}|{{ blank|default(\"D\", boolean=True) }}",
+      "variables": {
+        "none_value": null,
+        "blank": ""
+      },
+      "expected": "|D|None|D"
+    },
+    {
+      "name": "join",
+      "template": "{{ letters|join(\", \") }}|{{ letters|join }}|{{ numbers|join(\"-\") }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "numbers": [
+          3,
+          1,
+          2
+        ]
+      },
+      "expected": "a, b, c|abc|3-1-2"
+    },
+    {
+      "name": "join by attribute",
+      "template": "{{ users|join(\", \", attribute=\"name\") }}",
+      "variables": {
+        "name": "Ann",
+        "users": [
+          {
+            "name": "Bob",
+            "age": 30,
+            "on": true
+          },
+          {
+            "name": "al",
+            "age": 20,
+            "on": false
+          },
+          {
+            "name": "Cy",
+            "age": 25,
+            "on": true
+          }
+        ]
+      },
+      "expected": "Bob, al, Cy"
+    },
+    {
+      "name": "map by attribute",
+      "template": "{{ users|map(attribute=\"name\")|join(\", \") }}|{{ users|map(attribute=\"x\", default=\"D\")|list }}",
+      "variables": {
+        "name": "Ann",
+        "users": [
+          {
+            "name": "Bob",
+            "age": 30,
+            "on": true
+          },
+          {
+            "name": "al",
+            "age": 20,
+            "on": false
+          },
+          {
+            "name": "Cy",
+            "age": 25,
+            "on": true
+          }
+        ]
+      },
+      "expected": "Bob, al, Cy|['D', 'D', 'D']"
+    },
+    {
+      "name": "map by filter",
+      "template": "{{ letters|map(\"upper\")|join(\",\") }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "A,B,C"
+    },
+    {
+      "name": "upper and lower",
+      "template": "{{ text|upper }}|{{ text|lower }}",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "expected": "HELLO WORLD FOO|hello world foo"
+    },
+    {
+      "name": "title and capitalize",
+      "template": "{{ text|title }}|{{ quoted|title }}|{{ \"o'neil-x\"|title }}|{{ text|capitalize }}",
+      "variables": {
+        "text": "hello wORLD foo",
+        "quoted": "it's \"q\" <b>&"
+      },
+      "expected": "Hello World Foo|It's \"q\" <B>&|O'neil-X|Hello world foo"
+    },
+    {
+      "name": "length",
+      "template": "{{ text|length }}|{{ letters|length }}|{{ user|length }}|{{ letters|count }}|{{ \"🎉\"|length }}",
+      "variables": {
+        "count": 3,
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "user": {
+          "b": 1,
+          "a": "x"
+        },
+        "text": "hello wORLD foo"
+      },
+      "expected": "15|3|2|3|1"
+    },
+    {
+      "name": "tojson",
+      "template": "{{ user|tojson }}|{{ letters|tojson }}|{{ none_value|tojson }}|{{ yes|tojson }}",
+      "variables": {
+        "none_value": null,
+        "yes": true,
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "{\"a\": \"x\", \"b\": 1}|[\"a\", \"b\", \"c\"]|null|true"
+    },
+    {
+      "name": "tojson is html safe and ascii",
+      "template": "{{ quoted|tojson }}|{{ cyrillic|tojson }}",
+      "variables": {
+        "quoted": "it's \"q\" <b>&",
+        "cyrillic": "Привет"
+      },
+      "expected": "\"it\\u0027s \\\"q\\\" \\u003cb\\u003e\\u0026\"|\"\\u041f\\u0440\\u0438\\u0432\\u0435\\u0442\""
+    },
+    {
+      "name": "tojson with indent",
+      "template": "{{ nested|tojson(indent=2) }}|{{ empty|tojson(2) }}",
+      "variables": {
+        "empty": [],
+        "nested": {
+          "k": {
+            "z": [
+              1,
+              null,
+              true
+            ]
+          }
+        }
+      },
+      "expected": "{\n  \"k\": {\n    \"z\": [\n      1,\n      null,\n      true\n    ]\n  }\n}|[]"
+    },
+    {
+      "name": "trim",
+      "template": "{{ \"  a b \"|trim }}|{{ \"xxaxx\"|trim(\"x\") }}",
+      "variables": {},
+      "expected": "a b|a"
+    },
+    {
+      "name": "replace",
+      "template": "{{ text|replace(\"o\", \"0\") }}|{{ text|replace(\"o\", \"0\", 1) }}|{{ name|replace(\"\", \"-\") }}",
+      "variables": {
+        "name": "Ann",
+        "text": "hello wORLD foo"
+      },
+      "expected": "hell0 wORLD f00|hell0 wORLD foo|-A-n-n-"
+    },
+    {
+      "name": "first and last",
+      "template": "{{ letters|first }}{{ letters|last }}{{ name|first }}{{ name|last }}|{{ empty|first }}",
+      "variables": {
+        "name": "Ann",
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "empty": []
+      },
+      "expected": "acAn|"
+    },
+    {
+      "name": "round",
+      "template": "{{ 2.567|round(2) }}|{{ 2.5|round }}|{{ 3.5|round|int }}|{{ 42|round }}|{{ 2.1|round(0, \"ceil\") }}",
+      "variables": {},
+      "expected": "2.57|2.0|4|42|3.0"
+    },
+    {
+      "name": "int",
+      "template": "{{ \"42\"|int }}|{{ \"x\"|int }}|{{ \"x\"|int(7) }}|{{ \"3.9\"|int }}|{{ 3.9|int }}|{{ \"1_000\"|int }}",
+      "variables": {},
+      "expected": "42|0|7|3|3|1000"
+    },
+    {
+      "name": "float",
+      "template": "{{ \"1.5\"|float }}|{{ \"x\"|float }}|{{ \"0x10\"|float }}|{{ 2|float }}",
+      "variables": {},
+      "expected": "1.5|0.0|0.0|2.0"
+    },
+    {
+      "name": "list and reverse",
+      "template": "{{ name|list }}|{{ letters|reverse|list }}|{{ name|reverse }}",
+      "variables": {
+        "name": "Ann",
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "['A', 'n', 'n']|['c', 'b', 'a']|nnA"
+    },
+    {
+      "name": "sort",
+      "template": "{{ numbers|sort }}|{{ numbers|sort(reverse=true) }}|{{ users|sort(attribute=\"name\")|map(attribute=\"name\")|join(\",\") }}",
+      "variables": {
+        "name": "Ann",
+        "numbers": [
+          3,
+          1,
+          2
+        ],
+        "users": [
+          {
+            "name": "Bob",
+            "age": 30,
+            "on": true
+          },
+          {
+            "name": "al",
+            "age": 20,
+            "on": false
+          },
+          {
+            "name": "Cy",
+            "age": 25,
+            "on": true
+          }
+        ]
+      },
+      "expected": "[1, 2, 3]|[3, 2, 1]|al,Bob,Cy"
+    },
+    {
+      "name": "dictsort",
+      "template": "{{ user|dictsort }}|{{ {\"b\": 1, \"a\": 2}|dictsort(by=\"value\") }}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "[('a', 'x'), ('b', 1)]|[('b', 1), ('a', 2)]"
+    },
+    {
+      "name": "sum min max abs",
+      "template": "{{ numbers|sum }}|{{ users|sum(attribute=\"age\") }}|{{ numbers|min }}|{{ numbers|max }}|{{ (-1)|abs }}",
+      "variables": {
+        "numbers": [
+          3,
+          1,
+          2
+        ],
+        "users": [
+          {
+            "name": "Bob",
+            "age": 30,
+            "on": true
+          },
+          {
+            "name": "al",
+            "age": 20,
+            "on": false
+          },
+          {
+            "name": "Cy",
+            "age": 25,
+            "on": true
+          }
+        ]
+      },
+      "expected": "6|75|1|3|1"
+    },
+    {
+      "name": "unique",
+      "template": "{{ [1, 2, 2, 3]|unique|list }}|{{ [\"a\", \"A\"]|unique|list }}",
+      "variables": {},
+      "expected": "[1, 2, 3]|['a']"
+    },
+    {
+      "name": "select and reject",
+      "template": "{{ numbers|select(\"odd\")|list }}|{{ numbers|reject(\"odd\")|list }}|{{ [0, 1]|select|list }}",
+      "variables": {
+        "numbers": [
+          3,
+          1,
+          2
+        ]
+      },
+      "expected": "[3, 1]|[2]|[1]"
+    },
+    {
+      "name": "selectattr and rejectattr",
+      "template": "{{ users|selectattr(\"on\")|map(attribute=\"name\")|list }}|{{ users|selectattr(\"age\", \"gt\", 22)|map(attribute=\"name\")|join(\",\") }}|{{ users|rejectattr(\"name\", \"equalto\", \"Bob\")|list|length }}",
+      "variables": {
+        "name": "Ann",
+        "users": [
+          {
+            "name": "Bob",
+            "age": 30,
+            "on": true
+          },
+          {
+            "name": "al",
+            "age": 20,
+            "on": false
+          },
+          {
+            "name": "Cy",
+            "age": 25,
+            "on": true
+          }
+        ]
+      },
+      "expected": "['Bob', 'Cy']|Bob,Cy|2"
+    },
+    {
+      "name": "indent",
+      "template": "{{ lines|indent }}|{{ lines|indent(2, first=true) }}",
+      "variables": {
+        "lines": "l1\nl2\n"
+      },
+      "expected": "l1\n    l2\n|  l1\n  l2\n"
+    },
+    {
+      "name": "defined and none tests",
+      "template": "{{ missing is defined }}|{{ name is defined }}|{{ user.x is not defined }}|{{ none_value is none }}|{{ missing is none }}",
+      "variables": {
+        "name": "Ann",
+        "none_value": null,
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "False|True|True|True|False"
+    },
+    {
+      "name": "type tests",
+      "template": "{{ name is string }}|{{ count is number }}|{{ count is integer }}|{{ ratio is float }}|{{ letters is sequence }}|{{ user is mapping }}|{{ yes is boolean }}",
+      "variables": {
+        "name": "Ann",
+        "yes": true,
+        "count": 3,
+        "ratio": 1.5,
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "True|True|True|True|True|True|True"
+    },
+    {
+      "name": "number and case tests",
+      "template": "{{ count is odd }}|{{ count is even }}|{{ \"a\" is lower }}|{{ \"A\" is upper }}",
+      "variables": {
+        "count": 3
+      },
+      "expected": "True|False|True|True"
+    },
+    {
+      "name": "constants",
+      "template": "{{ None }}|{{ none }}|{{ True }}|{{ true }}|{{ False }}",
+      "variables": {},
+      "expected": "None|None|True|True|False"
+    },
+    {
+      "name": "floats",
+      "template": "{{ ratio }}|{{ 1.0 }}|{{ 0.1 + 0.2 }}|{{ 0.00001 }}|{{ 1000000.0 * 100000000000.0 }}",
+      "variables": {
+        "ratio": 1.5
+      },
+      "expected": "1.5|1.0|0.30000000000000004|1e-05|1e+17"
+    },
+    {
+      "name": "arithmetic",
+      "template": "{{ 7 / 2 }}|{{ 6 / 2 }}|{{ 7 // 2 }}|{{ 7 % 3 }}|{{ 2 ** 3 }}|{{ million + 1 }}",
+      "variables": {
+        "million": 1234567
+      },
+      "expected": "3.5|3.0|3|1|8|1234568"
+    },
+    {
+      "name": "negative floor division and modulo",
+      "template": "{{ (-7) // 2 }}|{{ (-7) % 3 }}|{{ -count }}",
+      "variables": {
+        "count": 3
+      },
+      "expected": "-4|2|-3"
+    },
+    {
+      "name": "division by zero",
+      "template": "{{ 1 / 0 }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "lists and dicts print as in Python",
+      "template": "{{ letters }}|{{ user }}|{{ [1, \"a\", None, True, 1.5, {\"k\": \"v\"}] }}|{{ [] }}|{{ {} }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "['a', 'b', 'c']|{'b': 1, 'a': 'x'}|[1, 'a', None, True, 1.5, {'k': 'v'}]|[]|{}"
+    },
+    {
+      "name": "tuples",
+      "template": "{{ (1, 2) }}|{{ (1, 2)[:1] }}",
+      "variables": {},
+      "expected": "(1, 2)|(1,)"
+    },
+    {
+      "name": "repr picks quotes and escapes",
+      "template": "{{ [quoted, \"it's\", lines] }}|{{ [spaces] }}",
+      "variables": {
+        "quoted": "it's \"q\" <b>&",
+        "lines": "l1\nl2\n",
+        "spaces": "a b‍"
+      },
+      "expected": "['it\\'s \"q\" <b>&', \"it's\", 'l1\\nl2\\n']|['a\\xa0b\\u200d']"
+    },
+    {
+      "name": "conditional expression",
+      "template": "{{ \"yes\" if yes else \"no\" }}|{{ \"yes\" if no }}|{{ \"a\" if no else \"b\" if yes else \"c\" }}",
+      "variables": {
+        "yes": true,
+        "no": false
+      },
+      "expected": "yes||b"
+    },
+    {
+      "name": "concatenation",
+      "template": "{{ name ~ \" \" ~ count ~ yes ~ none_value ~ missing }}|{{ \"a\" + \"b\" }}|{{ letters + [\"z\"] }}",
+      "variables": {
+        "name": "Ann",
+        "none_value": null,
+        "yes": true,
+        "count": 3,
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "Ann 3TrueNone|ab|['a', 'b', 'c', 'z']"
+    },
+    {
+      "name": "adding text and a number",
+      "template": "{{ \"a\" + 1 }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "text repetition",
+      "template": "{{ \"ab\" * 3 }}",
+      "variables": {},
+      "expected": "ababab"
+    },
+    {
+      "name": "in",
+      "template": "{{ \"a\" in letters }}|{{ \"z\" not in letters }}|{{ \"nn\" in name }}|{{ \"b\" in user }}|{{ \"a\" in missing }}",
+      "variables": {
+        "name": "Ann",
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "True|True|True|True|False"
+    },
+    {
+      "name": "comparisons",
+      "template": "{{ 1 < 2 }}|{{ 2 >= 3 }}|{{ \"a\" < \"b\" }}|{{ count == 3.0 }}|{{ count != 3 }}",
+      "variables": {
+        "count": 3
+      },
+      "expected": "True|False|True|True|False"
+    },
+    {
+      "name": "equality is typed",
+      "template": "{{ [1, 2] == [1, 2] }}|{{ user == {\"b\": 1, \"a\": \"x\"} }}|{{ 1 == \"1\" }}|{{ 0 == \"\" }}|{{ yes == 1 }}",
+      "variables": {
+        "yes": true,
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "True|True|False|False|True"
+    },
+    {
+      "name": "ordering text and numbers",
+      "template": "{{ \"a\" < 1 }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "logic returns an operand",
+      "template": "{{ not yes }}|{{ yes and no }}|{{ name and count }}|{{ blank or \"alt\" }}",
+      "variables": {
+        "name": "Ann",
+        "yes": true,
+        "no": false,
+        "count": 3,
+        "blank": ""
+      },
+      "expected": "False|False|3|alt"
+    },
+    {
+      "name": "unicode text",
+      "template": "{{ cyrillic }} — ünï 🎉",
+      "variables": {
+        "cyrillic": "Привет"
+      },
+      "expected": "Привет — ünï 🎉"
+    },
+    {
+      "name": "indexing",
+      "template": "{{ name[0] }}|{{ name[-1] }}|{{ letters[0] }}|{{ letters[9] }}|{{ user[\"b\"] }}|{{ users[0].name }}|{{ letters.0 }}",
+      "variables": {
+        "name": "Ann",
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "user": {
+          "b": 1,
+          "a": "x"
+        },
+        "users": [
+          {
+            "name": "Bob",
+            "age": 30,
+            "on": true
+          },
+          {
+            "name": "al",
+            "age": 20,
+            "on": false
+          },
+          {
+            "name": "Cy",
+            "age": 25,
+            "on": true
+          }
+        ]
+      },
+      "expected": "A|n|a||1|Bob|a"
+    },
+    {
+      "name": "slicing",
+      "template": "{{ name[1:] }}|{{ letters[:2] }}|{{ letters[-2:] }}",
+      "variables": {
+        "name": "Ann",
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "nn|['a', 'b']|['b', 'c']"
+    },
+    {
+      "name": "text methods",
+      "template": "{{ name.upper() }}|{{ \"a,b\".split(\",\") }}|{{ text.startswith(\"he\") }}|{{ \" x \".strip() }}|{{ \"it's\".title() }}",
+      "variables": {
+        "name": "Ann",
+        "text": "hello wORLD foo"
+      },
+      "expected": "ANN|['a', 'b']|True|x|It'S"
+    },
+    {
+      "name": "dict methods",
+      "template": "{{ user.get(\"b\") }}|{{ user.get(\"z\") }}|{{ user.get(\"z\", 5) }}|{{ user.keys()|list }}|{{ user.values()|list }}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "1|None|5|['b', 'a']|[1, 'x']"
+    },
+    {
+      "name": "nested access",
+      "template": "{{ nested.k.z }}|{{ {\"a\": {\"b\": 2}}.a.b }}",
+      "variables": {
+        "nested": {
+          "k": {
+            "z": [
+              1,
+              null,
+              true
+            ]
+          }
+        }
+      },
+      "expected": "[1, None, True]|2"
+    },
+    {
+      "name": "unknown filter",
+      "template": "{{ name|unknown }}",
+      "variables": {
+        "name": "Ann"
+      },
+      "error": true
+    },
+    {
+      "name": "unknown test",
+      "template": "{{ name is unknown }}",
+      "variables": {
+        "name": "Ann"
+      },
+      "error": true
+    },
+    {
+      "name": "unclosed if",
+      "template": "{% if yes %}unclosed",
+      "variables": {
+        "yes": true
+      },
+      "error": true
+    },
+    {
+      "name": "unclosed output",
+      "template": "{{ name",
+      "variables": {
+        "name": "Ann"
+      },
+      "error": true
+    },
+    {
+      "name": "empty output",
+      "template": "{{ }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "unknown statement",
+      "template": "{% generation %}x{% endgeneration %}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "break is an extension",
+      "template": "{% for x in letters %}{% break %}{% endfor %}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "split with a limit",
+      "template": "{{ path.split(\"/\", 1) }}|{{ path.split(\"/\", 0) }}|{{ path.split(\"/\", -1) }}|{{ path.split(\"/\", 9) }}",
+      "variables": {
+        "path": "openai/gpt/4"
+      },
+      "expected": "['openai', 'gpt/4']|['openai/gpt/4']|['openai', 'gpt', '4']|['openai', 'gpt', '4']"
+    },
+    {
+      "name": "split on whitespace with a limit",
+      "template": "{{ padded.split() }}|{{ padded.split(none, 1) }}|{{ padded.split(none, 0) }}|{{ padded.split(none, 3) }}|{{ blank.split(none, 1) }}",
+      "variables": {
+        "blank": "",
+        "padded": " a  b c "
+      },
+      "expected": "['a', 'b', 'c']|['a', 'b c ']|['a  b c ']|['a', 'b', 'c']|[]"
+    },
+    {
+      "name": "split with an undefined separator",
+      "template": "{{ path.split(missing) }}",
+      "variables": {
+        "path": "openai/gpt/4"
+      },
+      "error": true
+    },
+    {
+      "name": "too many method arguments",
+      "template": "{{ text.upper(1) }}",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "error": true
+    },
+    {
+      "name": "missing method argument",
+      "template": "{{ text.startswith() }}",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "error": true
+    },
+    {
+      "name": "startswith with a tuple",
+      "template": "{{ text.startswith((\"x\", \"he\")) }}",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "expected": "True"
+    },
+    {
+      "name": "startswith with a list",
+      "template": "{{ text.startswith([\"x\", \"he\"]) }}",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "error": true
+    },
+    {
+      "name": "get with an undefined default",
+      "template": "{{ user.get(\"z\", missing) }}|{{ user.get(\"z\", none) }}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "|None"
+    },
+    {
+      "name": "operator names for tests",
+      "template": "{{ turns|selectattr(\"role\", \"==\", \"user\")|list|length }}|{{ numbers|select(\"!=\", 1)|list }}|{{ numbers|select(\">\", 1)|list }}|{{ numbers|select(\">=\", 2)|list }}|{{ numbers|select(\"<\", 2)|list }}|{{ numbers|select(\"<=\", 2)|list }}",
+      "variables": {
+        "numbers": [
+          3,
+          1,
+          2
+        ],
+        "user": {
+          "b": 1,
+          "a": "x"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "n": 1
+          },
+          {
+            "role": "bot",
+            "n": 3
+          },
+          {
+            "role": "user",
+            "n": 2
+          }
+        ]
+      },
+      "expected": "2|[3, 2]|[3, 2]|[3, 2]|[1]|[1, 2]"
+    },
+    {
+      "name": "long names for tests",
+      "template": "{{ numbers|select(\"greaterthan\", 1)|list }}|{{ numbers|select(\"lessthan\", 2)|list }}|{{ numbers|select(\"ne\", 1)|list }}",
+      "variables": {
+        "numbers": [
+          3,
+          1,
+          2
+        ]
+      },
+      "expected": "[3, 2]|[1]|[3, 2]"
+    },
+    {
+      "name": "test without its argument",
+      "template": "{{ numbers|select(\"eq\")|list }}",
+      "variables": {
+        "numbers": [
+          3,
+          1,
+          2
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "test with an extra argument",
+      "template": "{{ numbers|select(\"odd\", 1)|list }}",
+      "variables": {
+        "numbers": [
+          3,
+          1,
+          2
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "select with an undefined test",
+      "template": "{{ numbers|select(missing)|list }}",
+      "variables": {
+        "numbers": [
+          3,
+          1,
+          2
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "map with too many filter arguments",
+      "template": "{{ letters|map(\"upper\", 1)|list }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "map with a filter argument",
+      "template": "{{ [1.25, 2.75]|map(\"round\", 1)|list }}|{{ letters|map(\"default\", \"x\")|join }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "[1.2, 2.8]|abc"
+    },
+    {
+      "name": "map with a default for every step",
+      "template": "{{ users|map(attribute=\"a.b\", default=\"D\")|list }}|{{ users|map(attribute=\"a\", default=none)|list|length }}",
+      "variables": {
+        "users": [
+          {
+            "name": "Bob",
+            "age": 30,
+            "on": true
+          },
+          {
+            "name": "al",
+            "age": 20,
+            "on": false
+          },
+          {
+            "name": "Cy",
+            "age": 25,
+            "on": true
+          }
+        ]
+      },
+      "expected": "['D', 'D', 'D']|3"
+    },
+    {
+      "name": "map by a path with an undefined step",
+      "template": "{{ users|map(attribute=\"a.b\")|list }}",
+      "variables": {
+        "users": [
+          {
+            "name": "Bob",
+            "age": 30,
+            "on": true
+          },
+          {
+            "name": "al",
+            "age": 20,
+            "on": false
+          },
+          {
+            "name": "Cy",
+            "age": 25,
+            "on": true
+          }
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "map by index",
+      "template": "{{ [[1, 2], [3, 4]]|map(attribute=1)|list }}|{{ [[1, 2], [3, 4]]|map(attribute=-1)|list }}|{{ letters|map(attribute=0)|list }}|{{ user|dictsort|map(attribute=\"0\")|join }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "[2, 4]|[2, 4]|['a', 'b', 'c']|ab"
+    },
+    {
+      "name": "min and max by attribute",
+      "template": "{{ (turns|max(attribute=\"n\")).n }}|{{ (turns|min(attribute=\"n\")).n }}",
+      "variables": {
+        "turns": [
+          {
+            "role": "user",
+            "n": 1
+          },
+          {
+            "role": "bot",
+            "n": 3
+          },
+          {
+            "role": "user",
+            "n": 2
+          }
+        ]
+      },
+      "expected": "3|1"
+    },
+    {
+      "name": "min and max ignore case",
+      "template": "{{ [\"b\", \"A\", \"C\"]|min }}|{{ [\"b\", \"A\", \"C\"]|max }}|{{ [\"b\", \"A\", \"a\"]|min }}|{{ [\"b\", \"A\", \"C\"]|max(case_sensitive=true) }}|{{ empty|min }}",
+      "variables": {
+        "empty": []
+      },
+      "expected": "A|C|A|b|"
+    },
+    {
+      "name": "min with an undefined item",
+      "template": "{{ [missing, 1]|min }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "round ties go to the even digit",
+      "template": "{{ 12.125|round(2) }}|{{ 0.125|round(2) }}|{{ 45.625|round(2) }}|{{ 1.25|round(1) }}|{{ -0.125|round(2) }}|{{ 0.375|round(2) }}|{{ 2.675|round(2) }}|{{ 1.005|round(2) }}",
+      "variables": {},
+      "expected": "12.12|0.12|45.62|1.2|-0.12|0.38|2.67|1.0"
+    },
+    {
+      "name": "round keeps the sign of zero",
+      "template": "{{ -0.4|round }}|{{ (-0.4)|round }}|{{ (-0.5)|round }}|{{ (-0.04)|round(1) }}|{{ (-0.4)|round(0, \"ceil\") }}",
+      "variables": {},
+      "expected": "-0.0|-0.0|-0.0|-0.0|0.0"
+    },
+    {
+      "name": "round with an unknown method",
+      "template": "{{ 2.5|round(0, \"up\") }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "round with an undefined precision",
+      "template": "{{ 2.5|round(missing) }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "replace without a replacement",
+      "template": "{{ text|replace(\"o\") }}",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "error": true
+    },
+    {
+      "name": "replace with an undefined replacement",
+      "template": "{{ text|replace(\"o\", missing) }}",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "expected": "hell wORLD f"
+    },
+    {
+      "name": "replace with an undefined count",
+      "template": "{{ text|replace(\"o\", \"0\", missing) }}",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "error": true
+    },
+    {
+      "name": "trim with undefined characters",
+      "template": "{{ padded|trim(missing) }}",
+      "variables": {
+        "padded": " a  b c "
+      },
+      "error": true
+    },
+    {
+      "name": "dictsort by something else",
+      "template": "{{ user|dictsort(by=\"name\") }}",
+      "variables": {
+        "name": "Ann",
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "error": true
+    },
+    {
+      "name": "dictsort of undefined",
+      "template": "{{ missing|dictsort }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "repeated argument",
+      "template": "{{ text|trim(\"a\", chars=\"b\") }}",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "error": true
+    },
+    {
+      "name": "positional after keyword argument",
+      "template": "{{ text|replace(old=\"a\", \"b\") }}",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "error": true
+    },
+    {
+      "name": "default keeps an undefined fallback",
+      "template": "{{ (missing|default(user.z)) is defined }}|{{ \"x\"|int(missing) }}|{{ \"x\"|float(missing) }}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "False||"
+    },
+    {
+      "name": "negative indent",
+      "template": "{{ lines|indent(-3) }}",
+      "variables": {
+        "lines": "l1\nl2\n"
+      },
+      "expected": "l1\nl2\n"
+    },
+    {
+      "name": "undefined indent",
+      "template": "{{ lines|indent(missing) }}",
+      "variables": {
+        "lines": "l1\nl2\n"
+      },
+      "error": true
+    },
+    {
+      "name": "float where an integer is needed",
+      "template": "{{ \"ab\" * 2.0 }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "slice with a None bound",
+      "template": "{{ letters[:none] }}|{{ letters[none:none] }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "['a', 'b', 'c']|['a', 'b', 'c']"
+    },
+    {
+      "name": "slice with an undefined bound",
+      "template": "{{ letters[:missing] }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "index with a boolean or a float",
+      "template": "{{ letters[true] }}|{{ letters[1.5] }}|{{ letters[1.0] }}|{{ name[false] }}",
+      "variables": {
+        "name": "Ann",
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "b|||A"
+    },
+    {
+      "name": "loop depth",
+      "template": "{% for a in letters %}{{ loop.depth }}{{ loop.depth0 }}{% for b in numbers %}{{ loop.depth }}{% endfor %} {% endfor %}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "numbers": [
+          3,
+          1,
+          2
+        ]
+      },
+      "expected": "10111 10111 10111 "
+    },
+    {
+      "name": "floor division and modulo of floats",
+      "template": "{{ 1.0 // 0.1 }}|{{ 1.0 % 0.1 }}|{{ 5.3 % 0.1 }}|{{ -7.5 // 2 }}|{{ -7.5 % 2 }}|{{ 7.5 % -2 }}|{{ 6.0 % -2 }}|{{ -1.0 // -3 }}|{{ 0.0 // -3 }}",
+      "variables": {},
+      "expected": "9.0|0.09999999999999995|0.09999999999999953|-4.0|0.5|-0.5|-0.0|0.0|-0.0"
+    },
+    {
+      "name": "divisible by zero",
+      "template": "{{ numbers|select(\"divisibleby\", 0)|list }}",
+      "variables": {
+        "numbers": [
+          3,
+          1,
+          2
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "equality of nested dicts",
+      "template": "{{ {\"a\": {\"b\": 1}} == {\"a\": {\"b\": 1}} }}|{{ {\"a\": 1} == {\"b\": 1} }}|{{ {\"a\": 1} == {} }}",
+      "variables": {},
+      "expected": "True|False|False"
+    },
+    {
+      "name": "nested values print and serialize",
+      "template": "{{ [[], {}, [[1, \"a\"], (1, 2)[:1]], {\"k\": [none]}] }}|{{ [[], {}, [[1, \"a\"], (1, 2)[:1]], {\"k\": [none]}]|tojson(1) }}",
+      "variables": {},
+      "expected": "[[], {}, [[1, 'a'], (1,)], {'k': [None]}]|[\n [],\n {},\n [\n  [\n   1,\n   \"a\"\n  ],\n  [\n   1\n  ]\n ],\n {\n  \"k\": [\n   null\n  ]\n }\n]"
+    },
+    {
+      "name": "sum of floats compensates rounding errors",
+      "template": "{{ [0.1, 0.2, 0.3]|sum }}|{{ [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]|sum }}|{{ [0.1, 0.2, 0.3]|sum(start=0.5) }}|{{ [1, 0.1, 2, 0.2, true]|sum }}|{{ [0.85, 0.9, 0.72]|sum / 3 }}",
+      "variables": {},
+      "expected": "0.6|1.0|1.1|4.300000000000001|0.8233333333333333"
+    },
+    {
+      "name": "tojson with a zero indent",
+      "template": "{{ user|tojson(0) }}|{{ [[1, 2], [], {}]|tojson(indent=0) }}|{{ user|tojson(none) }}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "{\n\"a\": \"x\",\n\"b\": 1\n}|[\n[\n1,\n2\n],\n[],\n{}\n]|{\"a\": \"x\", \"b\": 1}"
+    },
+    {
+      "name": "whitespace is Python whitespace",
+      "template": "{{ \"\\ufeffa\\ufeff\"|trim|length }}|{{ \"\\ufeffa\\ufeff\".strip()|length }}|{{ \"\\ufeffa b\".split() }}|{{ \"\\x1fa\\x1c\"|trim|length }}|{{ \"\\x85a\\u3000\".rstrip()|length }}|{{ \"a\\x1eb\\u2028c\".split() }}|{{ \"\\ufeff1\"|int }}|{{ \"a\\x1cb x\\ufeffabc\"|title }}",
+      "variables": {},
+      "expected": "3|3|['\\ufeffa', 'b']|1|2|['a', 'b', 'c']|0|A\u001cB X﻿abc"
+    },
+    {
+      "name": "adding tuples",
+      "template": "{{ (1, 2) + (3, 4) }}|{{ [1] + [2] }}",
+      "variables": {},
+      "expected": "(1, 2, 3, 4)|[1, 2]"
+    },
+    {
+      "name": "adding a tuple to a list",
+      "template": "{{ [1] + (2, 3) }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "adjacent text literals are joined",
+      "template": "{{ [\"a\" \"b\", \"c\"] }}|{{ letters|join(\",\" \" \") }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "['ab', 'c']|a, b, c"
+    },
+    {
+      "name": "commas are required in a list",
+      "template": "{{ [1 2] }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "commas are required in arguments",
+      "template": "{{ range(1 4)|list }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "commas are required in a dict",
+      "template": "{{ {\"a\": 1 \"b\": 2} }}",
+      "variables": {},
+      "error": true
+    },
+    {
+      "name": "trailing commas are allowed",
+      "template": "{{ [1, 2,] }}|{{ {\"a\": 1,} }}|{{ letters|join(\"-\",) }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "[1, 2]|{'a': 1}|a-b-c"
+    },
+    {
+      "name": "operators between operands need no comma",
+      "template": "{{ [1 if yes else 2, 3 is odd, 4 not in numbers, not no, -1, 2 -1, user.b, name [0]] }}",
+      "variables": {
+        "name": "Ann",
+        "yes": true,
+        "no": false,
+        "numbers": [
+          3,
+          1,
+          2
+        ],
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "[1, True, True, True, -1, 1, 1, 'A']"
+    },
+    {
+      "name": "text concatenation binds tighter than addition",
+      "template": "{{ (\"Item \" + name) ~ \": \" ~ count }}|{{ name ~ \": \" + text }}|{{ \"Item \" ~ (count + 1) ~ \".\" }}|{{ [1 + 1, name ~ 2] }}|{{ count + 1 == 4 ~ \"\" }}",
+      "variables": {
+        "name": "Ann",
+        "count": 3,
+        "text": "hello wORLD foo"
+      },
+      "expected": "Item Ann: 3|Ann: hello wORLD foo|Item 4.|[2, 'Ann2']|False"
+    },
+    {
+      "name": "addition before text concatenation",
+      "template": "{{ count + 1 ~ \".\" }}",
+      "variables": {
+        "count": 3
+      },
+      "error": true
+    },
+    {
+      "name": "inline if with an else in a for tag",
+      "template": "{% for x in (letters if yes else empty) %}{{ x }}{% endfor %}",
+      "variables": {
+        "yes": true,
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "empty": []
+      },
+      "expected": "abc"
+    },
+    {
+      "name": "inline if in a for tag needs parentheses",
+      "template": "{% for x in letters if yes else empty %}{{ x }}{% endfor %}",
+      "variables": {
+        "yes": true,
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "empty": []
+      },
+      "error": true
+    },
+    {
+      "name": "operators after a test",
+      "template": "{{ \"a\" if count is defined and yes else \"b\" }}|{{ (count is odd) in [true] }}",
+      "variables": {
+        "yes": true,
+        "count": 3
+      },
+      "expected": "a|True"
+    },
+    {
+      "name": "a test before an inline if needs parentheses",
+      "template": "{{ count is defined if yes else \"x\" }}",
+      "variables": {
+        "yes": true,
+        "count": 3
+      },
+      "error": true
+    },
+    {
+      "name": "inline if in an if tag needs parentheses",
+      "template": "{% if count if yes else no %}y{% endif %}",
+      "variables": {
+        "yes": true,
+        "no": false,
+        "count": 3
+      },
+      "error": true
+    },
+    {
+      "name": "inline if in parentheses in an if tag",
+      "template": "{% if (no if yes else count) %}y{% elif [no if yes else 1, 2] %}z{% endif %}",
+      "variables": {
+        "yes": true,
+        "no": false,
+        "count": 3
+      },
+      "expected": "z"
+    },
+    {
+      "name": "else without if in a list",
+      "template": "{{ [yes else letters] }}",
+      "variables": {
+        "yes": true,
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "commas are required after a dict",
+      "template": "{{ [{\"a\": 1} -count] }}",
+      "variables": {
+        "count": 3
+      },
+      "error": true
+    },
+    {
+      "name": "raw keeps a generation tag",
+      "template": "{% raw %}{% generation %}\\x{% endraw %}",
+      "variables": {},
+      "expected": "{% generation %}\\x"
+    },
+    {
+      "name": "indent splits lines like Python",
+      "template": "{{ \"a\\x1cb\\x1ec\"|indent }}|{{ \"a\\r\"|indent }}|{{ \"a\\r\\nb\\n\"|indent }}|",
+      "variables": {},
+      "expected": "a\n    b\n    c|a|a\n    b\n|"
+    },
+    {
+      "name": "title method starts words after characters without case",
+      "template": "{{ \"日本abc def 1st it's\".title() }}",
+      "variables": {},
+      "expected": "日本Abc Def 1St It'S"
+    }
+  ],
+  "divergences": [
+    {
+      "name": "test with an argument",
+      "reason": "Tests take no argument after `is`.",
+      "template": "{{ count is divisibleby(3) }}",
+      "variables": {
+        "count": 3
+      },
+      "expected": "True",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "chained comparison",
+      "reason": "The parser drops parentheses, so a chain is ambiguous.",
+      "template": "{{ 1 < count < 5 }}",
+      "variables": {
+        "count": 3
+      },
+      "expected": "True",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "grouped comparison",
+      "reason": "The parser drops parentheses, so this looks like a chained comparison.",
+      "template": "{{ (count == 3) == yes }}",
+      "variables": {
+        "yes": true,
+        "count": 3
+      },
+      "expected": "True",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "exponent literal",
+      "reason": "Not supported by the parser.",
+      "template": "{{ [1e3, 2] }}",
+      "variables": {},
+      "expected": "[1000.0, 2]",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "underscores in a number",
+      "reason": "Not supported by the parser.",
+      "template": "{{ [1_000, 2] }}",
+      "variables": {},
+      "expected": "[1000, 2]",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "addition and text concatenation",
+      "reason": "The parser gives `~` and `+` the same precedence. Add parentheses to get the same result everywhere.",
+      "template": "{{ \"Item \" + name ~ \".\" }}",
+      "variables": {
+        "name": "Ann"
+      },
+      "expected": "Item Ann.",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "trailing comma in a tuple",
+      "reason": "Not supported by the parser. Leave the comma out, or use a list for a single item.",
+      "template": "{{ (\"a\", \"b\",)|join }}",
+      "variables": {},
+      "expected": "ab",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "empty tuple",
+      "reason": "Not supported by the parser. Use an empty list.",
+      "template": "{{ ()|length }}",
+      "variables": {},
+      "expected": "0",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "tuple without parentheses",
+      "reason": "Not supported by the parser. Add parentheses.",
+      "template": "{% for x in 1, 2 %}{{ x }}{% endfor %}",
+      "variables": {},
+      "expected": "12",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "inline if without else in a for tag",
+      "reason": "The parser drops parentheses, so this looks like the filter of the loop. Add `else []` to get the same result everywhere.",
+      "template": "{% for x in (letters if yes) %}{{ x }}{% endfor %}",
+      "variables": {
+        "yes": true,
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "abc",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "generation tag in a comment",
+      "reason": "The tag is recognized inside comments and text literals. Use a raw block to print it.",
+      "template": "{# {% generation %} #}x",
+      "variables": {},
+      "expected": "x",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "order of characters above U+FFFF",
+      "reason": "JavaScript compares UTF-16 code units instead of code points.",
+      "template": "{{ [\"🎉\", \"ﬁ\"]|sort|join }}",
+      "variables": {},
+      "expected": "ﬁ🎉",
+      "langfuse": {
+        "expected": "🎉ﬁ"
+      }
+    },
+    {
+      "name": "infinity and nan",
+      "reason": "Not supported because JSON has no such numbers.",
+      "template": "{{ \"inf\"|float }}|{{ \"nan\"|float }}",
+      "variables": {},
+      "expected": "inf|nan",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "adding lists with sum",
+      "reason": "Unsupported argument.",
+      "template": "{{ [[1], [2]]|sum(start=[]) }}",
+      "variables": {},
+      "expected": "[1, 2]",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "title case of special letters",
+      "reason": "JavaScript has no title case, so the first letter is in upper case.",
+      "template": "{{ \"ß test\"|capitalize }}|{{ \"ǆ\".title() }}",
+      "variables": {},
+      "expected": "Ss test|ǅ",
+      "langfuse": {
+        "expected": "SS test|Ǆ"
+      }
+    },
+    {
+      "name": "non-ASCII variable name",
+      "reason": "Not supported by the parser.",
+      "template": "{{ имя }}",
+      "variables": {
+        "имя": "x"
+      },
+      "expected": "x",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "macro",
+      "reason": "Unsupported statement.",
+      "template": "{% macro m(a) %}<{{ a }}>{% endmacro %}{{ m(1) }}",
+      "variables": {},
+      "expected": "<1>",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "filter block",
+      "reason": "Unsupported statement.",
+      "template": "{% filter upper %}abc{% endfilter %}",
+      "variables": {},
+      "expected": "ABC",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "with",
+      "reason": "Unsupported statement.",
+      "template": "{% with x = 5 %}{{ x }}{% endwith %}",
+      "variables": {},
+      "expected": "5",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "namespace",
+      "reason": "Unsupported function.",
+      "template": "{% set ns = namespace(c=0) %}{% set ns.c = 1 %}{{ ns.c }}",
+      "variables": {},
+      "expected": "1",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "plus whitespace control",
+      "reason": "Not supported by the parser.",
+      "template": "{%+ if yes %}x{% endif %}",
+      "variables": {
+        "yes": true
+      },
+      "expected": "x",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "slice step",
+      "reason": "Unsupported expression.",
+      "template": "{{ letters[::2] }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "['a', 'c']",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "list repetition",
+      "reason": "Unsupported expression.",
+      "template": "{{ letters * 2 }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "['a', 'b', 'c', 'a', 'b', 'c']",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "printf-style formatting",
+      "reason": "Unsupported expression.",
+      "template": "{{ \"%s!\" % name }}",
+      "variables": {
+        "name": "Ann"
+      },
+      "expected": "Ann!",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "comparing lists",
+      "reason": "Unsupported expression.",
+      "template": "{{ [1] < [2] }}",
+      "variables": {},
+      "expected": "True",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "unlisted filters",
+      "reason": "Unsupported filter.",
+      "template": "{{ \"a b\"|wordcount }}|{{ name|e }}",
+      "variables": {
+        "name": "Ann"
+      },
+      "expected": "2|Ann",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "escape in a raw tag literal",
+      "reason": "Raw tags are recognized inside text literals.",
+      "template": "{{ '{% raw %}' }}",
+      "variables": {},
+      "expected": "{% raw %}",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "adding text to tojson output",
+      "reason": "Python marks tojson output as safe markup and HTML-escapes text added with `+`. Use `~` to get the same result everywhere.",
+      "template": "{{ \"<b>\" + user|tojson }}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "&lt;b&gt;{\"a\": \"x\", \"b\": 1}",
+      "langfuse": {
+        "expected": "<b>{\"a\": \"x\", \"b\": 1}"
+      }
+    },
+    {
+      "name": "dict key named like a method",
+      "reason": "Python resolves the method first. Use `order[\"items\"]` to read such a key.",
+      "template": "{{ order.items is iterable }}",
+      "variables": {
+        "order": {
+          "items": [
+            1,
+            2
+          ]
+        }
+      },
+      "expected": "False",
+      "langfuse": {
+        "expected": "True"
+      }
+    },
+    {
+      "name": "empty result of a filter in a condition",
+      "reason": "Python's `select`, `selectattr`, `reject`, `rejectattr`, `map` and `unique` return generators, which are always true. Add `|list` to get the same result everywhere.",
+      "template": "{% set hits = numbers|select(\"gt\", 5) %}{% if hits %}some{% else %}none{% endif %}",
+      "variables": {
+        "numbers": [
+          3,
+          1,
+          2
+        ]
+      },
+      "expected": "some",
+      "langfuse": {
+        "expected": "none"
+      }
+    },
+    {
+      "name": "reusing a mapped list",
+      "reason": "A Python generator is empty after its first use. Add `|list` to get the same result everywhere.",
+      "template": "{% set names = letters|map(\"upper\") %}{{ names|join }}{{ names|join }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "ABC",
+      "langfuse": {
+        "expected": "ABCABC"
+      }
+    },
+    {
+      "name": "length of a mapped list",
+      "reason": "A Python generator has no length. Add `|list` to get the same result everywhere.",
+      "template": "{{ letters|map(\"upper\")|length }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "error": true,
+      "langfuse": {
+        "expected": "3"
+      }
+    },
+    {
+      "name": "last item of a filtered list",
+      "reason": "A Python generator cannot be read from the end. Add `|list` to get the same result everywhere.",
+      "template": "{{ (turns|selectattr(\"role\", \"equalto\", \"user\")|last).n }}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "n": 1
+          },
+          {
+            "role": "bot",
+            "n": 3
+          },
+          {
+            "role": "user",
+            "n": 2
+          }
+        ]
+      },
+      "error": true,
+      "langfuse": {
+        "expected": "2"
+      }
+    },
+    {
+      "name": "index into a filtered list",
+      "reason": "Python generators and dict views have no index. Add `|list` to get the same result everywhere.",
+      "template": "{{ (letters|select)[0] }}|{{ user.keys()[0] }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ],
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "|",
+      "langfuse": {
+        "expected": "a|b"
+      }
+    },
+    {
+      "name": "printing dict views and ranges",
+      "reason": "Python prints view and range objects. Add `|list` to get the same result everywhere.",
+      "template": "{{ user.keys() }}|{{ user.values() }}|{{ user.items() }}|{{ range(3) }}",
+      "variables": {
+        "user": {
+          "b": 1,
+          "a": "x"
+        }
+      },
+      "expected": "dict_keys(['b', 'a'])|dict_values([1, 'x'])|dict_items([('b', 1), ('a', 'x')])|range(0, 3)",
+      "langfuse": {
+        "expected": "['b', 'a']|[1, 'x']|[('b', 1), ('a', 'x')]|[0, 1, 2]"
+      }
+    },
+    {
+      "name": "printing a reversed list",
+      "reason": "Python's `reverse` returns an iterator. Add `|list` to get the same result everywhere.",
+      "template": "{{ letters|reverse|string == \"['c', 'b', 'a']\" }}",
+      "variables": {
+        "letters": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expected": "False",
+      "langfuse": {
+        "expected": "True"
+      }
+    },
+    {
+      "name": "order of integer-like keys in a dict literal",
+      "reason": "JavaScript objects list integer-like keys first and in ascending order. Use a list of pairs when the order matters.",
+      "template": "{% for k, v in {\"5\": \"Great\", \"3\": \"OK\", \"1\": \"Bad\"}.items() %}{{ k }}={{ v }} {% endfor %}",
+      "variables": {},
+      "expected": "5=Great 3=OK 1=Bad ",
+      "langfuse": {
+        "expected": "1=Bad 3=OK 5=Great "
+      }
+    },
+    {
+      "name": "order of integer-like keys in a variable",
+      "reason": "JavaScript objects list integer-like keys first and in ascending order. Use a list of pairs when the order matters.",
+      "template": "{% for k in rubric %}{{ k }}{% endfor %}",
+      "variables": {
+        "rubric": {
+          "5": "Great",
+          "3": "OK",
+          "1": "Bad"
+        }
+      },
+      "expected": "531",
+      "langfuse": {
+        "expected": "135"
+      }
+    },
+    {
+      "name": "dict key that is not text",
+      "reason": "Dicts have text keys only, as in JSON.",
+      "template": "{{ {1: \"a\"}[1] }}",
+      "variables": {},
+      "expected": "a",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "sorting by several attributes",
+      "reason": "Unsupported argument.",
+      "template": "{{ turns|sort(attribute=\"role,n\")|map(attribute=\"n\")|join(\",\") }}",
+      "variables": {
+        "turns": [
+          {
+            "role": "user",
+            "n": 1
+          },
+          {
+            "role": "bot",
+            "n": 3
+          },
+          {
+            "role": "user",
+            "n": 2
+          }
+        ]
+      },
+      "expected": "3,1,2",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "keyword argument of a method",
+      "reason": "Methods take positional arguments only.",
+      "template": "{{ path.split(\"/\", maxsplit=1) }}",
+      "variables": {
+        "path": "openai/gpt/4"
+      },
+      "expected": "['openai', 'gpt/4']",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "start position of a text method",
+      "reason": "Unsupported argument.",
+      "template": "{{ text.startswith(\"ello\", 1) }}",
+      "variables": {
+        "text": "hello wORLD foo"
+      },
+      "expected": "True",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "rounding to tens",
+      "reason": "The precision must be between 0 and 15.",
+      "template": "{{ million|round(-2) }}",
+      "variables": {
+        "million": 1234567
+      },
+      "expected": "1234600",
+      "langfuse": {
+        "error": true
+      }
+    },
+    {
+      "name": "integral JSON float",
+      "reason": "JSON numbers do not distinguish 1.0 from 1 in every language.",
+      "template": "{{ whole }}",
+      "variables": {
+        "whole": 1.0
+      },
+      "expected": "1.0",
+      "langfuse": {
+        "expected": "1"
+      }
+    }
+  ]
+}
