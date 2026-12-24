@@ -32,6 +32,10 @@ export enum PromptType {
   Text = "text",
 }
 
+export const PromptTemplateFormatSchema = z.enum(["langfuse", "jinja2"]);
+export type PromptTemplateFormat = z.infer<typeof PromptTemplateFormatSchema>;
+export const DEFAULT_PROMPT_TEMPLATE_FORMAT: PromptTemplateFormat = "langfuse";
+
 export const PromptLabelSchema = z
   .string()
   .min(1)
@@ -59,6 +63,7 @@ const LegacyCreateTextPromptSchema = BaseCreateTextPromptSchema;
 
 export const CreateTextPromptSchema = BaseCreateTextPromptSchema.extend({
   commitMessage: z.string().max(COMMIT_MESSAGE_MAX_LENGTH).nullish(),
+  templateFormat: PromptTemplateFormatSchema.nullish(),
 });
 
 const BaseCreateChatPromptSchema = z.object({
@@ -74,6 +79,7 @@ const LegacyCreateChatPromptSchema = BaseCreateChatPromptSchema;
 
 export const CreateChatPromptSchema = BaseCreateChatPromptSchema.extend({
   commitMessage: z.string().max(COMMIT_MESSAGE_MAX_LENGTH).nullish(),
+  templateFormat: PromptTemplateFormatSchema.nullish(),
 });
 
 export const CreatePromptSchema = z.union([
@@ -165,6 +171,7 @@ const LegacyTextPromptSchema = BaseTextPromptSchema;
 
 export const TextPromptSchema = BaseTextPromptSchema.extend({
   commitMessage: z.string().max(COMMIT_MESSAGE_MAX_LENGTH).nullish(),
+  templateFormat: PromptTemplateFormatSchema,
 });
 
 export type TextPromptType =
@@ -191,6 +198,7 @@ const LegacyChatPromptSchema = BaseChatPromptSchema;
 
 export const ChatPromptSchema = BaseChatPromptSchema.extend({
   commitMessage: z.string().max(COMMIT_MESSAGE_MAX_LENGTH).nullish(),
+  templateFormat: PromptTemplateFormatSchema,
 });
 
 export type ChatPromptType =

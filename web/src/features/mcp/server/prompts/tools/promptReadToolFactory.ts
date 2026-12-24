@@ -31,6 +31,7 @@ const formatPromptResponse = (prompt: Prompt) => ({
   name: prompt.name,
   version: prompt.version,
   type: prompt.type,
+  templateFormat: prompt.templateFormat,
   prompt: prompt.prompt,
   labels: prompt.labels,
   tags: prompt.tags,

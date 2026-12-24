@@ -3,10 +3,12 @@ import { appRouter } from "@/src/server/api/root";
 import { createInnerTRPCContext } from "@/src/server/api/trpc";
 import { prisma, Prisma } from "@langfuse/shared/src/db";
 import {
+  ChatMessageType,
   createOrgProjectAndApiKey,
   EntityChangeQueue,
 } from "@langfuse/shared/src/server";
 import {
+  CreatePromptSchema,
   PROMPT_LABELS_MAX_COUNT,
   PromptType,
   entitlementAccess,
@@ -93,6 +95,157 @@ describe("prompts trpc", () => {
       } finally {
         transactionSpy.mockRestore();
       }
+    });
+
+    it("inherits the template format of previous versions when it is omitted", async () => {
+      const { project, caller } = await prepare();
+      const jinja = {
+        projectId: project.id,
+        name: `jinja-${v4()}`,
+        type: PromptType.Text as const,
+        prompt: "{% if name %}Hi {{ name | upper }}{% endif %}",
+      };
+
+      const first = await caller.prompts.create({
+        ...jinja,
+        templateFormat: "jinja2",
+      });
+      const second = await caller.prompts.create(jinja);
+      const withoutFormat = await caller.prompts.create({
+        ...jinja,
+        name: `default-${v4()}`,
+      });
+
+      expect(first.templateFormat).toBe("jinja2");
+      expect(second).toMatchObject({ version: 2, templateFormat: "jinja2" });
+      expect(withoutFormat.templateFormat).toBe("langfuse");
+    });
+
+    it("rejects a template format that differs from previous versions", async () => {
+      const { project, caller } = await prepare();
+      const input = {
+        projectId: project.id,
+        name: `format-lock-${v4()}`,
+        type: PromptType.Text as const,
+        prompt: "Hi {{ name }}",
+      };
+      await caller.prompts.create(input);
+
+      await expect(
+        caller.prompts.create({ ...input, templateFormat: "jinja2" }),
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: expect.stringContaining("different template format"),
+      });
+    });
+
+    it("rejects an invalid Jinja2 template and names the chat message", async () => {
+      const { project, caller } = await prepare();
+
+      await expect(
+        caller.prompts.create({
+          projectId: project.id,
+          name: `invalid-jinja-${v4()}`,
+          type: PromptType.Chat,
+          templateFormat: "jinja2",
+          prompt: [
+            { role: "system", content: "You are a bot" },
+            { role: "user", content: "{% if name %}Hi" },
+          ],
+        }),
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: expect.stringContaining("Invalid Jinja2 template: Message 2:"),
+      });
+    });
+
+    it("rejects a Jinja2 template that a referenced prompt makes invalid", async () => {
+      const { project, caller } = await prepare();
+      const childName = `jinja-child-${v4()}`;
+      await caller.prompts.create({
+        projectId: project.id,
+        name: childName,
+        type: PromptType.Text,
+        templateFormat: "jinja2",
+        prompt: 'Say "hi" to {{ name }}',
+      });
+
+      await expect(
+        caller.prompts.create({
+          projectId: project.id,
+          name: `jinja-parent-${v4()}`,
+          type: PromptType.Text,
+          templateFormat: "jinja2",
+          prompt: `{{ "@@@langfusePrompt:name=${childName}|label=latest@@@" }}`,
+        }),
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: expect.stringContaining("after resolving prompt references"),
+      });
+    });
+
+    it("rejects a Jinja2 variable that shares its name with a placeholder", async () => {
+      const { project, caller } = await prepare();
+
+      await expect(
+        caller.prompts.create({
+          projectId: project.id,
+          name: `jinja-collision-${v4()}`,
+          type: PromptType.Chat,
+          templateFormat: "jinja2",
+          prompt: [
+            { type: ChatMessageType.Placeholder, name: "history" },
+            {
+              role: "user",
+              content: "{% for item in history %}{{ item }}{% endfor %}",
+            },
+          ],
+        }),
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: expect.stringContaining("must be unique"),
+      });
+    });
+  });
+
+  describe("prompt pickers", () => {
+    it("return the template format of each prompt", async () => {
+      const { project, caller } = await prepare();
+      for (const templateFormat of ["langfuse", "jinja2"] as const) {
+        await caller.prompts.create({
+          projectId: project.id,
+          name: `${templateFormat}-prompt`,
+          type: PromptType.Text,
+          templateFormat,
+          prompt: "Hi {{ name }}",
+          labels: ["production"],
+        });
+      }
+
+      const names = await caller.prompts.allNames({ projectId: project.id });
+      const linkOptions = await caller.prompts.getPromptLinkOptions({
+        projectId: project.id,
+      });
+
+      for (const options of [names, linkOptions]) {
+        expect(options).toHaveLength(2);
+        expect(options).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              name: "langfuse-prompt",
+              templateFormat: "langfuse",
+            }),
+            expect.objectContaining({
+              name: "jinja2-prompt",
+              templateFormat: "jinja2",
+            }),
+          ]),
+        );
+      }
+      expect(linkOptions[0]).toMatchObject({
+        versions: [1],
+        labels: expect.arrayContaining(["latest", "production"]),
+      });
     });
   });
 
@@ -222,6 +375,34 @@ describe("prompts trpc", () => {
           "prompt-management-count-prompts"
         ] = previousLimit;
       }
+    });
+
+    it("keeps the template format of exported prompts", async () => {
+      const source = await prepare();
+      const target = await prepare();
+      const name = `jinja-export-${v4()}`;
+      await source.caller.prompts.create({
+        projectId: source.project.id,
+        name,
+        type: PromptType.Text,
+        templateFormat: "jinja2",
+        prompt: "{{ name | upper }}",
+      });
+
+      const exported = await source.caller.prompts.exportAll({
+        projectId: source.project.id,
+      });
+      const { results } = await target.caller.prompts.importBulk({
+        projectId: target.project.id,
+        prompts: exported.map((prompt) => CreatePromptSchema.parse(prompt)),
+      });
+
+      expect(results).toEqual([{ name, success: true }]);
+      expect(
+        await prisma.prompt.findFirst({
+          where: { projectId: target.project.id, name },
+        }),
+      ).toMatchObject({ templateFormat: "jinja2" });
     });
 
     it("rejects protected labels without protected-label access", async () => {
@@ -1205,6 +1386,26 @@ describe("prompts trpc", () => {
       ).toBe(0);
     });
 
+    it("keeps the template format", async () => {
+      const { project, caller } = await prepare();
+      const source = await caller.prompts.create({
+        projectId: project.id,
+        name: `jinja-source-${v4()}`,
+        type: PromptType.Text,
+        templateFormat: "jinja2",
+        prompt: "{{ name | upper }}",
+      });
+
+      const copy = await caller.prompts.duplicatePrompt({
+        projectId: project.id,
+        promptId: source.id,
+        name: `jinja-copy-${v4()}`,
+        isSingleVersion: true,
+      });
+
+      expect(copy?.templateFormat).toBe("jinja2");
+    });
+
     it("should duplicate a prompt and trigger webhook automation", async () => {
       const { project, caller } = await prepare();
 
@@ -2063,6 +2264,32 @@ describe("prompts trpc", () => {
       expect(exactTargetPrompt[0].prompt).toBe(
         "prompt with same name as target folder",
       );
+    });
+
+    it("keeps the template format", async () => {
+      const { project, caller } = await prepare();
+      const sourcePath = `jinja-folder-${v4()}`;
+      const targetPath = `${sourcePath}-copy`;
+      await caller.prompts.create({
+        projectId: project.id,
+        name: `${sourcePath}/prompt`,
+        type: PromptType.Text,
+        templateFormat: "jinja2",
+        prompt: "{{ name | upper }}",
+      });
+
+      await caller.prompts.duplicateFolder({
+        projectId: project.id,
+        sourcePath,
+        targetPath,
+        isSingleVersion: true,
+      });
+
+      expect(
+        await prisma.prompt.findFirst({
+          where: { projectId: project.id, name: `${targetPath}/prompt` },
+        }),
+      ).toMatchObject({ templateFormat: "jinja2" });
     });
 
     it("should reject when the target path already exists as a folder with prompts", async () => {

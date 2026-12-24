@@ -1078,6 +1078,7 @@ export const promptRouter = createTRPCRouter({
         select: {
           id: true,
           name: true,
+          templateFormat: true,
         },
         distinct: ["name"],
       });
@@ -1095,6 +1096,7 @@ export const promptRouter = createTRPCRouter({
       const query = Prisma.sql`
         SELECT
           p.name,
+          p.template_format AS "templateFormat",
           array_agg(DISTINCT p.version) as "versions",
           array_agg(DISTINCT l) FILTER (WHERE l IS NOT NULL) AS "labels"
         FROM
@@ -1104,12 +1106,14 @@ export const promptRouter = createTRPCRouter({
           project_id = ${input.projectId}
           AND type = 'text'
         GROUP BY
-          p.name
+          p.name,
+          p.template_format
       `;
 
       const result = await ctx.prisma.$queryRaw<
         {
           name: string;
+          templateFormat: string;
           versions: number[];
           labels: string[];
         }[]
@@ -1217,6 +1221,7 @@ export const promptRouter = createTRPCRouter({
           prompt: true,
           config: true,
           labels: true,
+          templateFormat: true,
         },
         where: {
           projectId: input.projectId,
@@ -1599,6 +1604,7 @@ export const promptRouter = createTRPCRouter({
           tags: true,
           labels: true,
           commitMessage: true,
+          templateFormat: true,
         },
       });
 
@@ -1712,6 +1718,7 @@ export const promptRouter = createTRPCRouter({
             tags: item.tags ?? [],
             labels,
             commitMessage: item.commitMessage ?? null,
+            templateFormat: item.templateFormat,
             createdBy: ctx.session.user.id,
             prisma: ctx.prisma,
             user: {

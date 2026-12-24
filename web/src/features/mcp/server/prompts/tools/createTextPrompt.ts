@@ -13,6 +13,7 @@ import {
   COMMIT_MESSAGE_MAX_LENGTH,
   PROMPT_NAME_MAX_LENGTH,
   PromptTagListSchema,
+  PromptTemplateFormatSchema,
 } from "@langfuse/shared";
 import { createPromptForApi } from "@/src/features/prompts/server/prompt-api-service";
 import { buildPromptUrl } from "@langfuse/shared/src/server";
@@ -52,6 +53,9 @@ const CreateTextPromptBaseSchema = z.object({
     .string()
     .optional()
     .describe("Optional commit message describing the changes"),
+  templateFormat: PromptTemplateFormatSchema.optional().describe(
+    "Optional template syntax: 'langfuse' for {{variables}}, 'jinja2' for Jinja2 templates. Fixed per prompt name. Defaults to the format of existing versions, else 'langfuse'.",
+  ),
 });
 
 /**
@@ -65,6 +69,7 @@ const CreateTextPromptInputSchema = z.object({
   config: z.record(z.string(), z.any()).optional(),
   tags: PromptTagListSchema.optional(),
   commitMessage: z.string().max(COMMIT_MESSAGE_MAX_LENGTH).optional(),
+  templateFormat: PromptTemplateFormatSchema.optional(),
 });
 
 /**
@@ -84,7 +89,7 @@ export const [createTextPromptTool, handleCreateTextPrompt] = defineTool({
     "- Labels are unique across versions",
     "- Use {{variable_name}} syntax for dynamic content",
     "",
-    "Accepts: name, prompt (string), optional labels, config, tags, commitMessage",
+    "Accepts: name, prompt (string), optional labels, config, tags, commitMessage, templateFormat",
   ].join("\n"),
   action: "prompts:CUD",
   baseSchema: CreateTextPromptBaseSchema,
@@ -109,6 +114,7 @@ export const [createTextPromptTool, handleCreateTextPrompt] = defineTool({
             config: input.config ?? {},
             tags: input.tags,
             commitMessage: input.commitMessage,
+            templateFormat: input.templateFormat,
           }),
         });
 
@@ -120,6 +126,7 @@ export const [createTextPromptTool, handleCreateTextPrompt] = defineTool({
           name: createdPrompt.name,
           version: createdPrompt.version,
           type: createdPrompt.type,
+          templateFormat: createdPrompt.templateFormat,
           labels: createdPrompt.labels,
           tags: createdPrompt.tags,
           config: createdPrompt.config,

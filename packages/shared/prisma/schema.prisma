@@ -1474,6 +1474,7 @@ model Prompt {
   tags             String[]           @default([])
   labels           String[]           @default([])
   commitMessage    String?            @map("commit_message")
+  templateFormat   String             @default("langfuse") @map("template_format")
   PromptDependency PromptDependency[]
 
   @@unique([projectId, name, version])

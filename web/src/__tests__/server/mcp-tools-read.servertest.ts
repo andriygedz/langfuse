@@ -4826,6 +4826,26 @@ describe("MCP Read Tools", () => {
 
       expect(result.tags).toEqual(["experimental", "v2"]);
     });
+
+    it("should include the template format in response", async () => {
+      const { context, projectId } = await createMcpTestSetup();
+      const promptName = `test-prompt-${nanoid()}`;
+      await prisma.prompt.create({
+        data: {
+          name: promptName,
+          prompt: "{{ name | upper }}",
+          projectId,
+          version: 1,
+          labels: ["latest"],
+          createdBy: "test-user",
+          templateFormat: "jinja2",
+        },
+      });
+
+      expect(
+        await handleGetPrompt({ name: promptName }, context),
+      ).toMatchObject({ templateFormat: "jinja2" });
+    });
   });
 
   describe("listPrompts tool", () => {

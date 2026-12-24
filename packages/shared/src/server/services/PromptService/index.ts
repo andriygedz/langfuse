@@ -178,7 +178,12 @@ export class PromptService {
     try {
       const value = await this.redis?.get(key);
 
-      if (value) return JSON.parse(value) as PromptResult;
+      if (value) {
+        const prompt = JSON.parse(value) as PromptResult;
+        // Instances from before the field existed cache prompts without it,
+        // so a missing format is unknown rather than the default.
+        if (prompt.templateFormat) return prompt;
+      }
     } catch (e) {
       this.logError("Error getting cached prompt", e);
     }
@@ -380,6 +385,10 @@ export class PromptService {
           if (depPrompt.type !== "text")
             throw new LangfuseConflictError(
               `Prompt dependency is not a text prompt: ${logName}`,
+            );
+          if (depPrompt.templateFormat !== currentPrompt.templateFormat)
+            throw new LangfuseConflictError(
+              `Prompt dependency has a different template format: ${logName} uses '${depPrompt.templateFormat}', but '${currentPrompt.name}' uses '${currentPrompt.templateFormat}'`,
             );
 
           if (recordEdges) {

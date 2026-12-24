@@ -82,6 +82,7 @@ import {
 // Import MCP tool handlers directly
 import { handleCreateTextPrompt } from "@/src/features/mcp/server/prompts/tools/createTextPrompt";
 import { handleCreateChatPrompt } from "@/src/features/mcp/server/prompts/tools/createChatPrompt";
+import type { AuthorizedServerContext } from "@/src/features/mcp/types";
 import { handleUpdatePromptLabels } from "@/src/features/mcp/server/prompts/tools/updatePromptLabels";
 import { handleCreateAnnotationQueue } from "@/src/features/mcp/server/annotationQueues/tools/createAnnotationQueue";
 import {
@@ -2827,6 +2828,35 @@ describe("MCP Write Tools", () => {
       )) as { createdBy: string };
 
       expect(result.createdBy).toBe("API");
+    });
+  });
+
+  it.each([
+    {
+      type: "text",
+      create: (name: string, context: AuthorizedServerContext) =>
+        handleCreateTextPrompt(
+          { name, prompt: "{{ name | upper }}", templateFormat: "jinja2" },
+          context,
+        ),
+    },
+    {
+      type: "chat",
+      create: (name: string, context: AuthorizedServerContext) =>
+        handleCreateChatPrompt(
+          {
+            name,
+            prompt: [{ role: "user", content: "{{ name | upper }}" }],
+            templateFormat: "jinja2",
+          },
+          context,
+        ),
+    },
+  ])("creates a jinja2 $type prompt", async ({ create }) => {
+    const { context } = await createMcpTestSetup();
+
+    expect(await create(`jinja-prompt-${nanoid()}`, context)).toMatchObject({
+      templateFormat: "jinja2",
     });
   });
 

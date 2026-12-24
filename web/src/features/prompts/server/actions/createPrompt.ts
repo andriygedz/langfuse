@@ -12,7 +12,10 @@ import {
   PROMPT_LABELS_MAX_COUNT_ERROR,
   PROMPT_NAME_MAX_LENGTH,
   PromptType,
+  DEFAULT_PROMPT_TEMPLATE_FORMAT,
+  extractJinjaPromptVariables,
   extractVariables,
+  getJinjaPromptError,
 } from "@langfuse/shared";
 import { type PrismaClient, Prisma } from "@langfuse/shared/src/db";
 import { removeLabelsFromPreviousPromptVersions } from "@/src/features/prompts/server/utils/updatePromptLabels";
@@ -73,8 +76,16 @@ const isPromptVersionConflict = (error: unknown): boolean => {
 
 const extractChatVariableAndPlaceholderNames = (
   chatPrompt: Array<any>,
+  templateFormat: string,
 ): { variables: string[]; placeholders: string[] } => {
   const placeholders = extractPlaceholderNames(chatPrompt);
+
+  if (templateFormat === "jinja2") {
+    return {
+      variables: extractJinjaPromptVariables(chatPrompt),
+      placeholders: [...new Set(placeholders)],
+    };
+  }
 
   const variables: string[] = [];
   for (const message of chatPrompt) {
@@ -104,6 +115,7 @@ export const createPrompt = async ({
   prisma,
   tags,
   commitMessage,
+  templateFormat,
   user,
 }: CreatePromptParams) => {
   const latestPrompt = await prisma.prompt.findFirst({
@@ -123,11 +135,34 @@ export const createPrompt = async ({
     );
   }
 
+  // Clients that do not know the field omit it, so keep the format of the prompt
+  const finalTemplateFormat =
+    templateFormat ??
+    latestPrompt?.templateFormat ??
+    DEFAULT_PROMPT_TEMPLATE_FORMAT;
+  if (latestPrompt && latestPrompt.templateFormat !== finalTemplateFormat) {
+    throw new InvalidRequestError(
+      "Previous versions have a different template format. Create a new prompt with a different name.",
+    );
+  }
+
+  if (finalTemplateFormat === "jinja2") {
+    const templateError = getJinjaPromptError(prompt);
+    if (templateError !== null) {
+      throw new InvalidRequestError(
+        `Invalid Jinja2 template: ${templateError}`,
+      );
+    }
+  }
+
   // Prevent naming collisions between variables and placeholders
   if (type === PromptType.Chat && Array.isArray(prompt)) {
-    const { variables, placeholders } =
-      extractChatVariableAndPlaceholderNames(prompt);
-    const conflictingNames = variables.filter((v) => placeholders.includes(v));
+    const { variables, placeholders } = extractChatVariableAndPlaceholderNames(
+      prompt,
+      finalTemplateFormat,
+    );
+    const placeholderNames = new Set(placeholders);
+    const conflictingNames = variables.filter((v) => placeholderNames.has(v));
     if (conflictingNames.length > 0) {
       throw new InvalidRequestError(
         `Cannot create prompt, variables and placeholders must be unique, the following are not: ${conflictingNames.join(", ")}`,
@@ -149,8 +184,9 @@ export const createPrompt = async ({
 
   const touchedPromptIds: string[] = [];
 
+  let resolvedPrompt: unknown;
   try {
-    await promptService.buildAndResolvePromptGraph({
+    ({ resolvedPrompt } = await promptService.buildAndResolvePromptGraph({
       projectId,
       parentPrompt: {
         id: newPromptId,
@@ -158,15 +194,26 @@ export const createPrompt = async ({
         version: latestPrompt?.version ? latestPrompt.version + 1 : 1,
         name,
         labels,
+        templateFormat: finalTemplateFormat,
       },
       dependencies: promptDependencies,
-    });
+    }));
   } catch (err) {
     console.error(`Error in prompt ${name}:`, err);
 
     throw new InvalidRequestError(
       err instanceof Error ? err.message : "Failed to resolve dependency graph",
     );
+  }
+
+  // References are inserted as source text, which can break a valid template
+  if (finalTemplateFormat === "jinja2" && promptDependencies.length > 0) {
+    const templateError = getJinjaPromptError(resolvedPrompt);
+    if (templateError !== null) {
+      throw new InvalidRequestError(
+        `Invalid Jinja2 template after resolving prompt references: ${templateError}`,
+      );
+    }
   }
 
   const create = [
@@ -183,6 +230,7 @@ export const createPrompt = async ({
         project: { connect: { id: projectId } },
         config: jsonSchema.parse(config),
         commitMessage,
+        templateFormat: finalTemplateFormat,
       },
     }),
     ...promptDependencies.map((dep) =>
@@ -396,6 +444,7 @@ export const duplicatePrompt = async ({
       projectId,
       createdBy,
       commitMessage: prompt.commitMessage,
+      templateFormat: prompt.templateFormat,
       createdAt: new Date(),
       updatedAt: new Date(),
       isActive: true,
@@ -557,6 +606,7 @@ export const duplicateFolder = async ({
     projectId: string;
     createdBy: string;
     commitMessage: string | null;
+    templateFormat: string;
     createdAt: Date;
     updatedAt: Date;
     isActive: boolean;
@@ -604,6 +654,7 @@ export const duplicateFolder = async ({
         projectId,
         createdBy,
         commitMessage: prompt.commitMessage,
+        templateFormat: prompt.templateFormat,
         createdAt: new Date(),
         updatedAt: new Date(),
         isActive: true,

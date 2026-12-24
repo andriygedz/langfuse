@@ -13,6 +13,7 @@ import {
   COMMIT_MESSAGE_MAX_LENGTH,
   PROMPT_NAME_MAX_LENGTH,
   PromptTagListSchema,
+  PromptTemplateFormatSchema,
 } from "@langfuse/shared";
 import { createPromptForApi } from "@/src/features/prompts/server/prompt-api-service";
 import {
@@ -99,6 +100,9 @@ const CreateChatPromptBaseSchema = z.object({
     .string()
     .optional()
     .describe("Optional commit message describing the changes"),
+  templateFormat: PromptTemplateFormatSchema.optional().describe(
+    "Optional template syntax: 'langfuse' for {{variables}}, 'jinja2' for Jinja2 templates. Fixed per prompt name. Defaults to the format of existing versions, else 'langfuse'.",
+  ),
 });
 
 /**
@@ -114,6 +118,7 @@ const CreateChatPromptInputSchema = z.object({
   config: z.record(z.string(), z.any()).optional(),
   tags: PromptTagListSchema.optional(),
   commitMessage: z.string().max(COMMIT_MESSAGE_MAX_LENGTH).optional(),
+  templateFormat: PromptTemplateFormatSchema.optional(),
 });
 
 /**
@@ -134,7 +139,7 @@ export const [createChatPromptTool, handleCreateChatPrompt] = defineTool({
     "",
     "Message roles: system (instructions), user (input, can contain {{variables}}), assistant (examples)",
     "Placeholder messages: {type: 'placeholder', name: '<variable>'} reference runtime variable values (e.g. conversation history) inserted when the prompt is used",
-    "Accepts: name, prompt (array of {role, content} or {type: 'placeholder', name}), optional labels, config, tags, commitMessage",
+    "Accepts: name, prompt (array of {role, content} or {type: 'placeholder', name}), optional labels, config, tags, commitMessage, templateFormat",
   ].join("\n"),
   action: "prompts:CUD",
   baseSchema: CreateChatPromptBaseSchema,
@@ -159,6 +164,7 @@ export const [createChatPromptTool, handleCreateChatPrompt] = defineTool({
             config: input.config ?? {},
             tags: input.tags,
             commitMessage: input.commitMessage,
+            templateFormat: input.templateFormat,
           }),
         });
 
@@ -170,6 +176,7 @@ export const [createChatPromptTool, handleCreateChatPrompt] = defineTool({
           name: createdPrompt.name,
           version: createdPrompt.version,
           type: createdPrompt.type,
+          templateFormat: createdPrompt.templateFormat,
           labels: createdPrompt.labels,
           tags: createdPrompt.tags,
           config: createdPrompt.config,

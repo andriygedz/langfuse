@@ -40,6 +40,7 @@ export const PromptWebhookOutboundSchema = z
       type: z.string(),
       config: z.record(z.string(), z.any()),
       commitMessage: z.string().nullable(),
+      templateFormat: z.string().default("langfuse"),
       tags: z.array(z.string()),
       createdAt: z.coerce.date(),
       updatedAt: z.coerce.date(),

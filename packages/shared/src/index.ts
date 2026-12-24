@@ -212,6 +212,12 @@ export * from "./features/prompts/parsePromptDependencyTags";
 export * from "./features/prompts/validation";
 export * from "./features/prompts/types";
 export * from "./features/prompts/constants";
+export { extractJinjaPromptVariables } from "./features/prompts/templateFormat";
+export { getJinjaPromptError } from "./features/prompts/templateFormat";
+export { parseJinjaVariableInput } from "./features/prompts/templateFormat";
+export { renderJinjaMessages } from "./features/prompts/templateFormat";
+export { renderJinjaText } from "./features/prompts/templateFormat";
+export { JinjaTemplateError } from "./features/prompts/jinja/errors";
 
 // onboarding
 export * from "./features/onboarding/starterOrganization";

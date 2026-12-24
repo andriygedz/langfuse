@@ -426,7 +426,10 @@ describe("Webhook Integration Tests", () => {
         automationId,
         executionId,
         payload: {
-          prompt: PromptDomainSchema.parse(fullPrompt),
+          prompt: {
+            ...PromptDomainSchema.parse(fullPrompt),
+            templateFormat: "jinja2",
+          },
           action: "created",
           type: "prompt-version",
           user: {
@@ -506,6 +509,7 @@ describe("Webhook Integration Tests", () => {
       expect(payload.prompt.name).toBe("test-prompt");
       expect(payload.prompt.version).toBe(1);
       expect(payload.prompt.createdBy).toBe("test-user");
+      expect(payload.prompt.templateFormat).toBe("jinja2");
       expect(payload.timestamp).toBeDefined();
       expect(payload.prompt.createdAt).toBeDefined();
       expect(payload.prompt.updatedAt).toBeDefined();

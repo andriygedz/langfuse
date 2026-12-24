@@ -625,6 +625,55 @@ describe("/api/public/v2/prompts API Endpoint", () => {
       expect(placeholderMessage.name).toBe("conversation_history");
     });
 
+    it("should create and fetch a jinja2 prompt unrendered", async () => {
+      const { auth } = await createOrgProjectAndApiKey();
+      const promptName = "prompt-name" + nanoid();
+      const prompt = "{% for item in items %}{{ item | upper }}{% endfor %}";
+      const response = await makeAPICall(
+        "POST",
+        baseURI,
+        {
+          name: promptName,
+          prompt,
+          labels: ["production"],
+          templateFormat: "jinja2",
+        },
+        auth,
+      );
+
+      expect(response.status).toBe(201);
+
+      const { body: fetchedPrompt } = await makeAPICall(
+        "GET",
+        `${baseURI}/${promptName}`,
+        undefined,
+        auth,
+      );
+
+      expect(validatePrompt(fetchedPrompt)).toMatchObject({
+        prompt,
+        templateFormat: "jinja2",
+      });
+    });
+
+    it.each([
+      { templateFormat: "mustache", prompt: "Hi {{ name }}" },
+      { templateFormat: "jinja2", prompt: "{% if name %}Hi" },
+    ])(
+      "should reject $prompt with template format $templateFormat",
+      async (body) => {
+        const { auth } = await createOrgProjectAndApiKey();
+        const response = await makeAPICall(
+          "POST",
+          baseURI,
+          { name: "prompt-name" + nanoid(), ...body },
+          auth,
+        );
+
+        expect(response.status).toBe(400);
+      },
+    );
+
     it("should fail if chat prompt has string prompt", async () => {
       const { auth } = await createOrgProjectAndApiKey();
       const promptName = "prompt-name";

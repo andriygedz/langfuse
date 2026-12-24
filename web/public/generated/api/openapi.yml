@@ -16726,6 +16726,14 @@ components:
           type: string
           nullable: true
           description: Commit message for this prompt version.
+        templateFormat:
+          $ref: '#/components/schemas/PromptTemplateFormat'
+          nullable: true
+          description: >-
+            Template syntax of the prompt. The same across versions of a prompt.
+            If omitted, the format of the existing versions is used, or
+            `langfuse` for a new prompt. SDK `compile()` methods do not render
+            `jinja2` prompts yet.
       required:
         - name
         - prompt
@@ -16766,6 +16774,14 @@ components:
           type: string
           nullable: true
           description: Commit message for this prompt version.
+        templateFormat:
+          $ref: '#/components/schemas/PromptTemplateFormat'
+          nullable: true
+          description: >-
+            Template syntax of the prompt. The same across versions of a prompt.
+            If omitted, the format of the existing versions is used, or
+            `langfuse` for a new prompt. SDK `compile()` methods do not render
+            `jinja2` prompts yet.
       required:
         - name
         - prompt
@@ -16802,6 +16818,15 @@ components:
       enum:
         - chat
         - text
+    PromptTemplateFormat:
+      title: PromptTemplateFormat
+      type: string
+      enum:
+        - langfuse
+        - jinja2
+      description: >-
+        `langfuse` replaces `{{variable}}` placeholders. `jinja2` is a subset of
+        the Jinja2 template language.
     BasePrompt:
       title: BasePrompt
       type: object
@@ -16827,6 +16852,13 @@ components:
           type: string
           nullable: true
           description: Commit message for this prompt version.
+        templateFormat:
+          $ref: '#/components/schemas/PromptTemplateFormat'
+          nullable: true
+          description: >-
+            Template syntax of the prompt. The same across versions of a prompt.
+            The prompt is returned unrendered. SDK `compile()` methods do not
+            render `jinja2` prompts yet.
         resolutionGraph:
           type: object
           additionalProperties: true

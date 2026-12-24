@@ -20,7 +20,7 @@ export enum PromptServiceMetrics {
 
 export type PartialPrompt = Pick<
   Prompt,
-  "id" | "prompt" | "name" | "version" | "labels"
+  "id" | "prompt" | "name" | "version" | "labels" | "templateFormat"
 >;
 
 export type PromptReference = Pick<Prompt, "id" | "version" | "name">;

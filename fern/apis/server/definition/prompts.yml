@@ -242,6 +242,9 @@ types:
       commitMessage:
         type: optional<string>
         docs: Commit message for this prompt version.
+      templateFormat:
+        type: optional<PromptTemplateFormat>
+        docs: Template syntax of the prompt. The same across versions of a prompt. If omitted, the format of the existing versions is used, or `langfuse` for a new prompt. SDK `compile()` methods do not render `jinja2` prompts yet.
 
   CreateTextPromptRequest:
     properties:
@@ -260,6 +263,9 @@ types:
       commitMessage:
         type: optional<string>
         docs: Commit message for this prompt version.
+      templateFormat:
+        type: optional<PromptTemplateFormat>
+        docs: Template syntax of the prompt. The same across versions of a prompt. If omitted, the format of the existing versions is used, or `langfuse` for a new prompt. SDK `compile()` methods do not render `jinja2` prompts yet.
 
   Prompt:
     union:
@@ -270,6 +276,12 @@ types:
     enum:
       - chat
       - text
+
+  PromptTemplateFormat:
+    docs: "`langfuse` replaces `{{variable}}` placeholders. `jinja2` is a subset of the Jinja2 template language."
+    enum:
+      - langfuse
+      - jinja2
 
   BasePrompt:
     properties:
@@ -285,6 +297,9 @@ types:
       commitMessage:
         type: optional<string>
         docs: Commit message for this prompt version.
+      templateFormat:
+        type: optional<PromptTemplateFormat>
+        docs: Template syntax of the prompt. The same across versions of a prompt. The prompt is returned unrendered. SDK `compile()` methods do not render `jinja2` prompts yet.
       resolutionGraph:
         type: optional<map<string, unknown>>
         docs: The dependency resolution graph for the current prompt. Null if the prompt has no dependencies or if `resolve=false` was used.

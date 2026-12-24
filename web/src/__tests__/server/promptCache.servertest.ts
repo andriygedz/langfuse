@@ -10,6 +10,7 @@ describe("PromptService", () => {
   // Typed handle on the same vi.fn instance wired into mockPrisma, because
   // Prisma's overloaded findFirst signature survives vitest's Mocked mapping.
   let promptFindFirstMock: Mock;
+  let promptFindManyMock: Mock;
   let promptDependencyFindManyMock: Mock;
   let mockRedis: Mocked<Redis>;
   let mockMetricIncrementer: Mock;
@@ -29,15 +30,18 @@ describe("PromptService", () => {
     config: {},
     tags: [],
     commitMessage: null,
+    templateFormat: "langfuse",
     resolutionGraph: null,
   };
 
   beforeEach(() => {
     promptFindFirstMock = vi.fn();
+    promptFindManyMock = vi.fn();
     promptDependencyFindManyMock = vi.fn().mockResolvedValue([]);
     mockPrisma = {
       prompt: {
         findFirst: promptFindFirstMock,
+        findMany: promptFindManyMock,
       },
       promptDependency: {
         findMany: promptDependencyFindManyMock,
@@ -101,6 +105,57 @@ describe("PromptService", () => {
         JSON.stringify(mockPrompt),
         "EX",
         expect.any(Number),
+      );
+    });
+
+    it("treats a cached prompt without a template format as a miss", async () => {
+      const { templateFormat: _, ...cachedPrompt } = mockPrompt;
+      const dbPrompt = { ...mockPrompt, templateFormat: "jinja2" };
+      mockRedis.get.mockResolvedValueOnce("epoch-1");
+      mockRedis.get.mockResolvedValueOnce(JSON.stringify(cachedPrompt));
+      promptFindFirstMock.mockResolvedValue(dbPrompt);
+
+      const result = await promptService.getPrompt({
+        projectId: "project1",
+        promptName: "testPrompt",
+        version: 1,
+        label: undefined,
+      });
+
+      expect(result).toEqual(dbPrompt);
+      expect(mockMetricIncrementer).toHaveBeenCalledWith(
+        "prompt_cache_miss",
+        1,
+      );
+    });
+
+    it("rejects a dependency with a different template format", async () => {
+      promptFindFirstMock.mockResolvedValue({
+        ...mockPrompt,
+        prompt: "@@@langfusePrompt:name=child|version=1@@@",
+        templateFormat: "jinja2",
+      });
+      promptDependencyFindManyMock.mockResolvedValueOnce([
+        {
+          parentId: mockPrompt.id,
+          childName: "child",
+          childLabel: null,
+          childVersion: 1,
+        },
+      ]);
+      promptFindManyMock.mockResolvedValueOnce([
+        { ...mockPrompt, id: "2", name: "child" },
+      ]);
+
+      await expect(
+        promptService.getPrompt({
+          projectId: "project1",
+          promptName: "testPrompt",
+          version: 1,
+          label: undefined,
+        }),
+      ).rejects.toThrow(
+        "child - version 1 uses 'langfuse', but 'testPrompt' uses 'jinja2'",
       );
     });
 
