@@ -5,14 +5,18 @@ import {
   ChatMessageType,
   compileChatMessages,
   compileTemplateString,
+  extractJinjaPromptVariables,
   extractPlaceholderNames,
   extractVariables,
+  getJinjaPromptError,
   hasPromptToolStructuredOutputConflict,
   MessagePlaceholderValues,
   PROMPT_TOOL_STRUCTURED_OUTPUT_CONFLICT_MESSAGE,
   Prisma,
   PromptContent,
   PromptType,
+  renderJinjaMessages,
+  renderJinjaText,
   stringifyValue,
 } from "@langfuse/shared";
 import {
@@ -34,14 +38,19 @@ import { UnrecoverableError } from "../../errors/UnrecoverableError";
 export const parseDatasetItemInput = (
   itemInput: Prisma.JsonObject,
   variables: string[],
+  templateFormat?: string,
 ): Prisma.JsonObject => {
   try {
+    const variableNames = new Set(variables);
     const filteredInput = Object.fromEntries(
       Object.entries(itemInput)
-        .filter(([key]) => variables.includes(key))
+        .filter(([key]) => variableNames.has(key))
         .map(([key, value]) => [
           key,
-          value === null ? null : stringifyValue(value),
+          // Jinja2 loops and conditions need the original JSON types
+          value === null || templateFormat === "jinja2"
+            ? value
+            : stringifyValue(value),
         ]),
     );
 
@@ -77,19 +86,22 @@ export const replaceVariablesInPrompt = (
   itemInput: Record<string, any> | null,
   variables: string[],
   placeholderNames: string[] = [],
+  templateFormat?: string,
 ): ChatMessage[] => {
   if (!itemInput) {
     throw Error("Dataset item has no input.");
   }
 
-  const processContent = (content: string) => {
-    // Extract only template variables from itemInput (exclude message placeholders)
-    const filteredContext = Object.fromEntries(
-      Object.entries(itemInput).filter(
-        ([key]) => variables.includes(key) && !placeholderNames.includes(key),
-      ),
-    );
+  const isJinja = templateFormat === "jinja2";
 
+  // Extract only template variables from itemInput (exclude message placeholders)
+  const variableNames = new Set(variables);
+  placeholderNames.forEach((name) => variableNames.delete(name));
+  const filteredContext = Object.fromEntries(
+    Object.entries(itemInput).filter(([key]) => variableNames.has(key)),
+  );
+
+  const processContent = (content: string) => {
     // Apply template ONLY if the content contains `{{variable}}` pattern
     if (content.includes("{{")) {
       return compileTemplateString(content, filteredContext);
@@ -100,7 +112,9 @@ export const replaceVariablesInPrompt = (
     return [
       {
         role: ChatMessageRole.System,
-        content: processContent(prompt),
+        content: isJinja
+          ? renderJinjaText(prompt, filteredContext)
+          : processContent(prompt),
         type: ChatMessageType.System as const,
       },
     ];
@@ -144,17 +158,22 @@ export const replaceVariablesInPrompt = (
       type: ChatMessageType.PublicAPICreated as const,
     }));
   }
+  const promptMessages = prompt as PromptMessage[];
   const compiledMessages = compileChatMessages(
-    prompt as PromptMessage[],
+    // Placeholder messages are data, so Jinja2 renders before they are inserted
+    isJinja
+      ? renderJinjaMessages(promptMessages, filteredContext)
+      : promptMessages,
     placeholderValues,
     {},
   );
   return compiledMessages.map((message) => ({
     ...message,
     // Only process content if it exists as string (for standard ChatMessages)
-    ...(typeof message.content === "string" && {
-      content: processContent(message.content),
-    }),
+    ...(!isJinja &&
+      typeof message.content === "string" && {
+        content: processContent(message.content),
+      }),
     type: ChatMessageType.PublicAPICreated as const,
   }));
 };
@@ -230,12 +249,22 @@ export async function validateAndSetupExperiment(
     throw new UnrecoverableError(`API key for provider ${provider} not found`);
   }
 
+  const isJinja = prompt.templateFormat === "jinja2";
+  const templateError = isJinja
+    ? getJinjaPromptError(validatedPrompt.data)
+    : null;
+  if (templateError !== null) {
+    throw new UnrecoverableError(templateError);
+  }
+
   // Extract variables from prompt
-  const extractedVariables = extractVariables(
-    prompt?.type === PromptType.Text
-      ? (prompt.prompt?.toString() ?? "")
-      : JSON.stringify(prompt.prompt),
-  );
+  const extractedVariables = isJinja
+    ? extractJinjaPromptVariables(validatedPrompt.data)
+    : extractVariables(
+        prompt?.type === PromptType.Text
+          ? (prompt.prompt?.toString() ?? "")
+          : JSON.stringify(prompt.prompt),
+      );
 
   const placeholderNames =
     prompt?.type === PromptType.Chat && Array.isArray(validatedPrompt.data)

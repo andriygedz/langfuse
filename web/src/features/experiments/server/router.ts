@@ -41,7 +41,9 @@ import {
   protectedProjectProcedure,
 } from "@/src/server/api/trpc";
 import {
+  extractJinjaPromptVariables,
   extractVariables,
+  getJinjaPromptError,
   isBaseError,
   UnauthorizedError,
   PromptType,
@@ -151,11 +153,21 @@ export const experimentsRouter = createTRPCRouter({
         };
       }
 
-      const extractedVariables = extractVariables(
-        resolvedPrompt.type === PromptType.Text
-          ? (resolvedPrompt.prompt?.toString() ?? "")
-          : JSON.stringify(resolvedPrompt.prompt ?? ""),
-      );
+      const isJinja = resolvedPrompt.templateFormat === "jinja2";
+      const templateError = isJinja
+        ? getJinjaPromptError(resolvedPrompt.prompt)
+        : null;
+      if (templateError !== null) {
+        return { isValid: false, message: templateError };
+      }
+
+      const extractedVariables = isJinja
+        ? extractJinjaPromptVariables(resolvedPrompt.prompt)
+        : extractVariables(
+            resolvedPrompt.type === PromptType.Text
+              ? (resolvedPrompt.prompt?.toString() ?? "")
+              : JSON.stringify(resolvedPrompt.prompt ?? ""),
+          );
 
       const promptMessages =
         resolvedPrompt?.type === PromptType.Chat &&

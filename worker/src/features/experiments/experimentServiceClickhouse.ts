@@ -8,6 +8,7 @@ import {
   normalizeDatasetItemInput,
 } from "@langfuse/shared";
 import {
+  buildInternalTraceEventInputs,
   ChatMessage,
   compileLangfuseMediaMessages,
   convertDateToClickhouseDateTime,
@@ -21,6 +22,7 @@ import {
   generateLLMText,
   getDatasetItems,
   IngestionEventType,
+  InternalTraceExperimentContext,
   LangfuseInternalTraceEnvironment,
   logger,
   mapLegacyLLMCompletionParams,
@@ -76,6 +78,36 @@ async function processItem(
   datasetItem: DatasetItemDomain & { input: Prisma.JsonObject },
   config: PromptExperimentConfig,
 ): Promise<{ success: boolean }> {
+  let jinjaMessages: ChatMessage[] | undefined;
+  if (config.prompt.templateFormat === "jinja2") {
+    // Render first, so that a failure is recorded on the run item
+    try {
+      jinjaMessages = buildMessages(datasetItem, config);
+    } catch (error) {
+      logger.error(
+        `Failed to render prompt for dataset item ${datasetItem.id}`,
+        error,
+      );
+      const [, traceEvent, generationEvent] =
+        await createDatasetRunItemsWithError(
+          projectId,
+          config.runId,
+          [datasetItem],
+          `Prompt rendering error: ${error instanceof Error ? error.message : "Unknown error"}`,
+        );
+      // Ingestion does not copy prompt experiment traces to the events tables
+      await createInternalEventsWriter().write(
+        buildInternalTraceEventInputs({
+          processedEvents: [traceEvent, generationEvent],
+          traceId: traceEvent.id,
+          projectId,
+          experimentContext: buildExperimentContext(datasetItem, config),
+        }),
+      );
+      return { success: false };
+    }
+  }
+
   // Use unified trace ID to avoid creating duplicate traces between PostgreSQL and ClickHouse
   const newTraceId = createW3CTraceId(`${config.runId}-${datasetItem.id}`);
   const runItemId = v4();
@@ -127,6 +159,7 @@ async function processItem(
     newTraceId,
     datasetItem,
     config,
+    jinjaMessages,
   );
 
   if (!llmResult.success) return { success: false };
@@ -155,21 +188,47 @@ async function processItem(
   return { success: true };
 }
 
+function buildMessages(
+  datasetItem: DatasetItemDomain & { input: Prisma.JsonObject },
+  config: PromptExperimentConfig,
+): ChatMessage[] {
+  return replaceVariablesInPrompt(
+    config.validatedPrompt,
+    datasetItem.input,
+    config.allVariables,
+    config.placeholderNames,
+    config.prompt.templateFormat,
+  );
+}
+
+function buildExperimentContext(
+  datasetItem: DatasetItemDomain,
+  config: PromptExperimentConfig,
+): InternalTraceExperimentContext {
+  return {
+    id: config.runId,
+    name: config.datasetRun.name,
+    metadata: asRecord(config.datasetRun.metadata),
+    description: config.datasetRun.description,
+    datasetId: datasetItem.datasetId,
+    itemId: datasetItem.id,
+    itemVersion: convertDateToClickhouseDateTime(datasetItem.validFrom),
+    itemExpectedOutput: datasetItem.expectedOutput,
+    itemMetadata: asRecord(datasetItem.metadata),
+  };
+}
+
 async function processLLMCall(
   runItemId: string,
   traceId: string,
   datasetItem: DatasetItemDomain & { input: Prisma.JsonObject },
   config: PromptExperimentConfig,
+  renderedMessages?: ChatMessage[],
 ): Promise<{ success: boolean }> {
   let messages: ChatMessage[] = [];
   // Extract and replace variables in prompt
   try {
-    messages = replaceVariablesInPrompt(
-      config.validatedPrompt,
-      datasetItem.input,
-      config.allVariables,
-      config.placeholderNames,
-    );
+    messages = renderedMessages ?? buildMessages(datasetItem, config);
   } catch (error) {
     logger.error(
       `Failed to replace variables in prompt for dataset item ${datasetItem.id}`,
@@ -191,17 +250,7 @@ async function processLLMCall(
     },
     prompt: config.prompt,
     eventsWriter: createInternalEventsWriter({
-      experimentContext: {
-        id: config.runId,
-        name: config.datasetRun.name,
-        metadata: asRecord(config.datasetRun.metadata),
-        description: config.datasetRun.description,
-        datasetId: datasetItem.datasetId,
-        itemId: datasetItem.id,
-        itemVersion: convertDateToClickhouseDateTime(datasetItem.validFrom),
-        itemExpectedOutput: datasetItem.expectedOutput,
-        itemMetadata: asRecord(datasetItem.metadata),
-      },
+      experimentContext: buildExperimentContext(datasetItem, config),
       onRootEventRecordReady: async (rootEventRecord) => {
         await scheduleExperimentObservationEvals({
           observation: convertEventRecordToObservationForEval(rootEventRecord),
@@ -274,7 +323,11 @@ async function getItemsToProcess(
       return {
         ...datasetItem,
         status: datasetItem.status ?? "ACTIVE",
-        input: parseDatasetItemInput(normalizedInput, config.allVariables),
+        input: parseDatasetItemInput(
+          normalizedInput,
+          config.allVariables,
+          config.prompt.templateFormat,
+        ),
       };
     });
 
@@ -412,7 +465,24 @@ async function createAllDatasetRunItemsWithConfigError(
     (item) => !existingRunItemDatasetItemIds.has(item.id),
   );
 
-  const events: IngestionEventType[] = newItems.flatMap((datasetItem) => {
+  await createDatasetRunItemsWithError(
+    projectId,
+    runId,
+    newItems,
+    `Experiment configuration error: ${errorMessage}`,
+  );
+}
+
+async function createDatasetRunItemsWithError(
+  projectId: string,
+  runId: string,
+  datasetItems: Pick<
+    DatasetItemDomain,
+    "id" | "datasetId" | "input" | "validFrom"
+  >[],
+  errorMessage: string,
+) {
+  const events: IngestionEventType[] = datasetItems.flatMap((datasetItem) => {
     const traceId = v4();
     const runItemId = v4();
     const generationId = v4();
@@ -437,7 +507,7 @@ async function createAllDatasetRunItemsWithConfigError(
           id: runItemId,
           traceId,
           observationId: null,
-          error: `Experiment configuration error: ${errorMessage}`,
+          error: errorMessage,
           createdAt: timestamp,
           datasetId: datasetItem.datasetId,
           runId: runId,
@@ -468,16 +538,14 @@ async function createAllDatasetRunItemsWithConfigError(
           traceId,
           input: stringInput,
           level: "ERROR" as const,
-          statusMessage: `Experiment configuration error: ${errorMessage}`,
+          statusMessage: errorMessage,
         },
       },
     ];
   });
 
   if (events.length > 0) {
-    logger.info(
-      `Creating ${events.length / 3} dataset run items with config error`,
-    );
+    logger.info(`Creating ${events.length / 3} dataset run items with error`);
 
     const auth = {
       validKey: true as const,
@@ -491,4 +559,6 @@ async function createAllDatasetRunItemsWithConfigError(
       attribution: createUnknownSdkIngestionAttribution({ authCheck: auth }),
     });
   }
+
+  return events;
 }

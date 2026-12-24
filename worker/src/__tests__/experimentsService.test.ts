@@ -9,14 +9,26 @@ import {
   createOrgProjectAndApiKey,
   generateLLMText,
   logger,
+  processEventBatch,
 } from "@langfuse/shared/src/server";
+
+const { writeInternalEvents } = vi.hoisted(() => ({
+  writeInternalEvents: vi.fn(),
+}));
+
+vi.mock("../features/internal-tracing/createInternalEventsWriter", () => ({
+  createInternalEventsWriter: () => ({ write: writeInternalEvents }),
+}));
 
 // Mock the logger to capture log calls
 vi.mock("@langfuse/shared/src/server", async () => {
-  const actual = await vi.importActual("@langfuse/shared/src/server");
+  const actual = await vi.importActual<
+    typeof import("@langfuse/shared/src/server")
+  >("@langfuse/shared/src/server");
   return {
     ...actual,
     generateLLMText: vi.fn().mockResolvedValue({ text: "test output" }),
+    processEventBatch: vi.fn(actual.processEventBatch),
     logger: {
       info: vi.fn(),
       error: vi.fn(),
@@ -342,6 +354,7 @@ describe("create experiment jobs with placeholders", () => {
         projectId,
         name: promptConfig.name,
         prompt: promptConfig.prompt,
+        templateFormat: promptConfig.templateFormat,
         type: "chat",
         version: 1,
         createdBy: "test-user",
@@ -471,6 +484,81 @@ describe("create experiment jobs with placeholders", () => {
 
     // Just verify it doesn't throw and returns success
     expect(result).toEqual({ success: true });
+  });
+
+  test.each([
+    {
+      name: "an invalid jinja2 template",
+      content: "{% if user %}Hello",
+      error: /^Experiment configuration error: Message 1: /,
+    },
+    {
+      name: "a jinja2 template that fails to render",
+      content: "{{ user.name.first }}",
+      error: /^Prompt rendering error: /,
+    },
+  ])("reports $name on the run item", async ({ content, error }) => {
+    const event = await setupPlaceholderTest(
+      {
+        name: "Test Jinja2 Error",
+        prompt: [{ role: "user", content }],
+        templateFormat: "jinja2",
+      },
+      { user: {} },
+    );
+
+    await createExperimentJobClickhouse({ event });
+
+    expect(vi.mocked(generateLLMText)).not.toHaveBeenCalled();
+    expect(vi.mocked(processEventBatch)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(processEventBatch).mock.calls[0][0]).toEqual([
+      expect.objectContaining({
+        type: "dataset-run-item-create",
+        body: expect.objectContaining({ error: expect.stringMatching(error) }),
+      }),
+      expect.objectContaining({ type: "trace-create" }),
+      expect.objectContaining({
+        type: "generation-create",
+        body: expect.objectContaining({
+          level: "ERROR",
+          statusMessage: expect.stringMatching(error),
+        }),
+      }),
+    ]);
+  });
+
+  test("shows a jinja2 render error in the events tables", async () => {
+    const event = await setupPlaceholderTest(
+      {
+        name: "Test Jinja2 Render Error",
+        prompt: [{ role: "user", content: "{{ user.name.first }}" }],
+        templateFormat: "jinja2",
+      },
+      { user: {} },
+    );
+
+    await createExperimentJobClickhouse({ event });
+
+    const { traceId } = vi
+      .mocked(processEventBatch)
+      .mock.calls[0][0].map(({ body }: any) => body)
+      .find((body) => body.error);
+    expect(writeInternalEvents).toHaveBeenCalledExactlyOnceWith({
+      rootSpanId: traceId,
+      eventInputs: [
+        expect.objectContaining({ traceId, spanId: traceId }),
+        expect.objectContaining({
+          traceId,
+          parentSpanId: traceId,
+          type: "GENERATION",
+          level: "ERROR",
+          statusMessage: expect.stringMatching(/^Prompt rendering error: /),
+          experimentId: event.runId,
+          experimentDatasetId: event.datasetId,
+          experimentItemRootSpanId: traceId,
+        }),
+      ],
+    });
   });
 });
 

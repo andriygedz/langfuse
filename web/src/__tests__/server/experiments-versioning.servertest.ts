@@ -371,6 +371,58 @@ describe("Experiments with Dataset Versioning", () => {
         expect(validation.message).toContain("Prompt dependency not found");
       }
     });
+
+    it.each([
+      {
+        name: "matches the root variables of a jinja2 prompt",
+        prompt: "{% for doc in docs %}{{ doc.title }}{% endfor %}",
+        expected: { isValid: true, totalItems: 1, variablesMap: { docs: 1 } },
+      },
+      {
+        name: "returns the template error of an invalid jinja2 prompt",
+        prompt: "{% for doc in docs %}{{ doc.title }}",
+        expected: {
+          isValid: false,
+          message: expect.not.stringContaining("no variables"),
+        },
+      },
+    ])("$name", async ({ prompt, expected }) => {
+      const { project, caller } = await prepare();
+
+      const datasetId = v4();
+      await prisma.dataset.create({
+        data: { id: datasetId, name: v4(), projectId: project.id },
+      });
+      const promptId = v4();
+      await prisma.prompt.create({
+        data: {
+          id: promptId,
+          name: v4(),
+          version: 1,
+          projectId: project.id,
+          createdBy: "user-1",
+          prompt,
+          type: "text",
+          templateFormat: "jinja2",
+        },
+      });
+      await createDatasetItem({
+        projectId: project.id,
+        datasetId,
+        input: { docs: [{ title: "A" }] },
+        expectedOutput: "ok",
+        normalizeOpts: {},
+        validateOpts: {},
+      });
+
+      const validation = await caller.experiments.validateConfig({
+        projectId: project.id,
+        promptId,
+        datasetId,
+      });
+
+      expect(validation).toEqual(expected);
+    });
   });
 
   describe("getDatasetItems temporal query behavior", () => {

@@ -2,7 +2,9 @@ import { useMemo } from "react";
 import { api } from "@/src/utils/api";
 import { type UseFormReturn } from "react-hook-form";
 import {
+  extractJinjaPromptVariables,
   extractVariables,
+  getJinjaPromptError,
   parsePromptToolConfig,
   PromptType,
   extractPlaceholderNames,
@@ -41,6 +43,11 @@ const getPromptModelConfig = (
   };
 };
 
+const getJinjaColumns = (prompt: unknown): string[] =>
+  getJinjaPromptError(prompt) === null
+    ? extractJinjaPromptVariables(prompt)
+    : [];
+
 export function useExperimentPromptData({
   projectId,
   form,
@@ -55,11 +62,14 @@ export function useExperimentPromptData({
     const prompt = promptMeta.data?.find((p) => p.id === promptId);
     if (!prompt) return [];
 
-    const extractedVariables = extractVariables(
-      prompt.type === PromptType.Text
-        ? (prompt?.prompt?.toString() ?? "")
-        : JSON.stringify(prompt?.prompt),
-    );
+    const extractedVariables =
+      prompt.templateFormat === "jinja2"
+        ? getJinjaColumns(prompt.prompt)
+        : extractVariables(
+            prompt.type === PromptType.Text
+              ? (prompt?.prompt?.toString() ?? "")
+              : JSON.stringify(prompt?.prompt),
+          );
 
     const promptMessages =
       prompt?.type === PromptType.Chat && Array.isArray(prompt.prompt)
