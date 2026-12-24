@@ -14,6 +14,7 @@ export const PromptVariableComponent: React.FC<{
     deletePromptVariable,
     promptVariables,
     messagePlaceholders,
+    templateFormat,
   } = usePlaygroundContext();
   const { name, value, isUsed } = promptVariable;
   const { isVariableConflicting } = useNamingConflicts(
@@ -64,7 +65,7 @@ export const PromptVariableComponent: React.FC<{
       <CodeMirrorEditor
         value={value}
         onChange={(e) => handleInputChange(e)}
-        mode="prompt"
+        mode={templateFormat === "jinja2" ? "text" : "prompt"}
         className={`max-h-40 w-full resize-y p-1 font-mono text-xs focus:outline-hidden ${hasConflict ? "border border-red-500" : ""}`}
         editable={true}
         lineNumbers={false}

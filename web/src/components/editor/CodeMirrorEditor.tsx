@@ -27,6 +27,7 @@ import {
   StreamLanguage,
   type StringStream,
 } from "@codemirror/language";
+import { jinja2 } from "@codemirror/legacy-modes/mode/jinja2";
 import {
   isValidVariableName,
   MULTILINE_VARIABLE_REGEX,
@@ -164,6 +165,21 @@ const jsonLinter = linter((view) => {
 
 // Create a language support instance that combines the language and its configuration
 const promptSupport = new LanguageSupport(promptLanguage);
+
+type JinjaModeState = { intag?: unknown; incomment?: boolean };
+
+// The mode highlights `#` line statements, which Jinja2 has off by default. In
+// a prompt, `#` outside of a tag is text, such as a Markdown heading.
+const jinjaSupport = new LanguageSupport(
+  StreamLanguage.define({
+    ...jinja2,
+    token: (stream, state) => {
+      const { intag, incomment } = state as JinjaModeState;
+      if (!intag && !incomment && stream.eat("#")) return null;
+      return jinja2.token(stream, state);
+    },
+  }),
+);
 
 // RTL/bidirectional text support
 const dirAutoDecoration = Decoration.line({ attributes: { dir: "auto" } });
@@ -455,7 +471,7 @@ export function CodeMirrorEditor({
   onBlur?: () => void;
   lineNumbers?: boolean;
   className?: string;
-  mode: "json" | "text" | "prompt";
+  mode: "json" | "text" | "prompt" | "jinja2";
   minHeight?: number | string;
   maxHeight?: number | string;
   placeholder?: string;
@@ -544,6 +560,7 @@ export function CodeMirrorEditor({
       // "Paste raw" escape hatch. Conservative — defers to normal paste otherwise.
       ...(editable && mode === "json" ? [createJsonMagicPasteExtension()] : []),
       ...(mode === "prompt" ? [promptSupport, promptLinter] : []),
+      ...(mode === "jinja2" ? [jinjaSupport] : []),
       EditorView.lineWrapping,
       ...(appearance === "flat" ? [flatTheme] : []),
       ...(additionalExtensions ?? []),

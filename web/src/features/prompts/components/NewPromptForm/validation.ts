@@ -8,6 +8,8 @@ import {
   TextPromptContentSchema,
   COMMIT_MESSAGE_MAX_LENGTH,
   PromptType,
+  PromptTemplateFormatSchema,
+  getJinjaPromptError,
 } from "@langfuse/shared";
 
 const NewPromptBaseSchema = z.object({
@@ -15,6 +17,7 @@ const NewPromptBaseSchema = z.object({
   isActive: z.boolean({
     error: "Enter whether the prompt should go live",
   }),
+  templateFormat: PromptTemplateFormatSchema,
   config: z.string().refine(validateJson, "Config needs to be valid JSON"),
   commitMessage: z
     .string()
@@ -56,10 +59,14 @@ const NewTextPromptSchema = NewPromptBaseSchema.extend({
   textPrompt: TextPromptContentSchema,
 });
 
-export const NewPromptFormSchema = z.discriminatedUnion("type", [
-  NewChatPromptSchema,
-  NewTextPromptSchema,
-]);
+export const NewPromptFormSchema = z
+  .discriminatedUnion("type", [NewChatPromptSchema, NewTextPromptSchema])
+  .superRefine((values, ctx) => {
+    if (values.templateFormat !== "jinja2") return;
+    const field = values.type === PromptType.Chat ? "chatPrompt" : "textPrompt";
+    const message = getJinjaPromptError(values[field]);
+    if (message) ctx.addIssue({ code: "custom", path: [field], message });
+  });
 export type NewPromptFormSchemaType = z.infer<typeof NewPromptFormSchema>;
 
 export const PromptVariantSchema = z.union([

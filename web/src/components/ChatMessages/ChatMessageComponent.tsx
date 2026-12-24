@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/src/components/ui/select";
 import { useOptionalPlaygroundContext } from "@/src/features/playground/page/context/PlaygroundProvider";
+import { isLiteralMessage } from "@/src/features/playground/page/utils/literalMessages";
 import { useOptionalMessageSearchActions } from "@/src/components/ChatMessages/messageSearch/MessageSearchProvider";
 import { useOptionalMessageSearchPageId } from "@/src/components/ChatMessages/messageSearch/MessageSearchPageProvider";
 
@@ -49,6 +50,7 @@ type ChatMessageProps = Pick<
   | "availableRoles"
   | "toolCallIds"
   | "replaceMessage"
+  | "templateFormat"
 > & {
   message: ChatMessageWithId;
   index: number;
@@ -102,6 +104,7 @@ export const ChatMessageComponent: React.FC<ChatMessageProps> = ({
   availableRoles,
   index: _index,
   toolCallIds,
+  templateFormat,
   registerRow,
 }) => {
   const [roleIndex, setRoleIndex] = useState(1);
@@ -230,6 +233,11 @@ export const ChatMessageComponent: React.FC<ChatMessageProps> = ({
 
   const showToolCallSelect = message.type === ChatMessageType.ToolResult;
   const isPlaceholder = message.type === ChatMessageType.Placeholder;
+  const isJinja = templateFormat === "jinja2";
+  // Only the Playground has literal messages: in a prompt all are templates.
+  const isLiteral =
+    isJinja && Boolean(playgroundContext) && isLiteralMessage(message);
+  const jinjaMode = isLiteral ? "text" : "jinja2";
 
   useEffect(() => {
     if (!pageId || !registerMessageTarget || !unregisterMessageTarget) {
@@ -347,6 +355,7 @@ export const ChatMessageComponent: React.FC<ChatMessageProps> = ({
                 <MemoizedEditor
                   value={(message as PlaceholderMessage).name || ""}
                   onChange={onPlaceholderNameChange}
+                  mode="prompt"
                   role={message.type}
                   editorRef={editorRef}
                   onEditorMount={handleEditorMount}
@@ -356,6 +365,7 @@ export const ChatMessageComponent: React.FC<ChatMessageProps> = ({
                 <MemoizedEditor
                   value={message.content}
                   onChange={onValueChange}
+                  mode={isJinja ? jinjaMode : "prompt"}
                   role={message.role}
                   editorRef={editorRef}
                   onEditorMount={handleEditorMount}
@@ -388,6 +398,7 @@ const MemoizedEditor = memo(function MemoizedEditor(props: {
   value: string;
   role: ChatMessage["role"];
   onChange: (value: string) => void;
+  mode: "prompt" | "jinja2" | "text";
   editorRef: RefObject<ReactCodeMirrorRef | null>;
   onEditorMount: () => void;
   enableSearchKeymap: boolean;
@@ -396,6 +407,7 @@ const MemoizedEditor = memo(function MemoizedEditor(props: {
     value,
     role,
     onChange,
+    mode,
     editorRef,
     onEditorMount,
     enableSearchKeymap,
@@ -406,7 +418,7 @@ const MemoizedEditor = memo(function MemoizedEditor(props: {
     <CodeMirrorEditor
       value={value}
       onChange={onChange}
-      mode="prompt"
+      mode={mode}
       className="w-full rounded-md border-0"
       editable={true}
       lineNumbers={false}

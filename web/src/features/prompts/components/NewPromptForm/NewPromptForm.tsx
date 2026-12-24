@@ -15,6 +15,8 @@ import {
   FormLabel,
   FormMessage,
 } from "@/src/components/ui/form";
+import { FormField as DesignSystemFormField } from "@/src/components/design-system/FormField/FormField";
+import { SelectInput } from "@/src/components/design-system/fields/SelectInput/SelectInput";
 import { FormError } from "@/src/components/design-system/FormError/FormError";
 import { Tabs } from "@/src/components/design-system/Tabs/Tabs";
 import { Textarea } from "@/src/components/ui/textarea";
@@ -23,11 +25,15 @@ import { api, reportTrpcErrorWithoutToast } from "@/src/utils/api";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   type CreatePromptTRPCType,
+  DEFAULT_PROMPT_TEMPLATE_FORMAT,
   PRODUCTION_LABEL,
   type Prompt,
+  type PromptTemplateFormat,
   PromptType,
+  extractJinjaPromptVariables,
   extractVariables,
   getIsCharOrUnderscore,
+  getJinjaPromptError,
 } from "@langfuse/shared";
 import { PromptChatMessages } from "./PromptChatMessages";
 import { ReviewPromptDialogController } from "./ReviewPromptDialogController";
@@ -46,10 +52,16 @@ import { PromptLinkingEditor } from "@/src/components/editor/PromptLinkingEditor
 import { usePostHogClientCapture } from "@/src/features/posthog-analytics/usePostHogClientCapture";
 import { useFormSubmission } from "@/src/features/form-validation/useFormSubmission";
 import { default as usePlaygroundCache } from "@/src/features/playground/page/hooks/usePlaygroundCache";
+import { escapeLiteralMessages } from "@/src/features/playground/page/utils/literalMessages";
 import { useQueryParam } from "use-query-params";
 import { usePromptNameValidation } from "@/src/features/prompts/hooks/usePromptNameValidation";
 import { getPromptDetailHref } from "@/src/features/prompts/utils";
 import { useFormPersistence } from "@/src/hooks/useFormPersistence";
+
+const getJinjaVariables = (prompt: unknown): string[] =>
+  getJinjaPromptError(prompt) === null
+    ? extractJinjaPromptVariables(prompt)
+    : [];
 
 type NewPromptFormProps = {
   initialPrompt?: Prompt | null;
@@ -77,6 +89,11 @@ export const NewPromptForm: React.FC<NewPromptFormProps> = (props) => {
     }
   }, [initialPrompt]);
 
+  const initialTemplateFormat: PromptTemplateFormat =
+    initialPrompt?.templateFormat === "jinja2"
+      ? "jinja2"
+      : DEFAULT_PROMPT_TEMPLATE_FORMAT;
+
   const defaultValues = {
     type: initialPromptVariant?.type ?? PromptType.Text,
     chatPrompt:
@@ -87,13 +104,18 @@ export const NewPromptForm: React.FC<NewPromptFormProps> = (props) => {
       initialPromptVariant?.type === PromptType.Text
         ? initialPromptVariant?.prompt
         : "",
+    templateFormat: initialTemplateFormat,
     name: initialPrompt?.name ?? (folderPath ? `${folderPath}/` : ""),
     config: JSON.stringify(initialPrompt?.config?.valueOf(), null, 2) || "{}",
     isActive: !Boolean(initialPrompt),
     commitMessage: undefined,
   };
 
-  const form = useForm({
+  const form = useForm<
+    NewPromptFormSchemaType,
+    undefined,
+    NewPromptFormSchemaType
+  >({
     resolver: zodResolver(NewPromptFormSchema),
     mode: "onTouched",
     defaultValues,
@@ -101,11 +123,25 @@ export const NewPromptForm: React.FC<NewPromptFormProps> = (props) => {
 
   const currentName = form.watch("name");
   const currentType = form.watch("type");
-  const currentExtractedVariables = extractVariables(
-    currentType === PromptType.Text
-      ? form.watch("textPrompt")
-      : JSON.stringify(form.watch("chatPrompt"), null, 2),
-  ).filter(getIsCharOrUnderscore);
+  const currentTemplateFormat = form.watch("templateFormat");
+  const contentField =
+    currentType === PromptType.Text ? "textPrompt" : "chatPrompt";
+  const currentPrompt = form.watch(contentField);
+  const currentExtractedVariables =
+    currentTemplateFormat === "jinja2"
+      ? getJinjaVariables(currentPrompt)
+      : extractVariables(
+          typeof currentPrompt === "string"
+            ? currentPrompt
+            : JSON.stringify(currentPrompt, null, 2),
+        ).filter(getIsCharOrUnderscore);
+
+  // Whether the content is valid depends on the format. Only a visible error is
+  // refreshed, so that an untouched form does not report an empty prompt.
+  const refreshContentError = async () => {
+    if (form.getFieldState(contentField).error)
+      await form.trigger(contentField);
+  };
 
   const createPromptMutation = api.prompts.create.useMutation({
     onSuccess: () => utils.prompts.invalidate(),
@@ -130,6 +166,7 @@ export const NewPromptForm: React.FC<NewPromptFormProps> = (props) => {
       initialPrompt ? "prompts:update_form_submit" : "prompts:new_form_submit",
       {
         type: values.type,
+        templateFormat: values.templateFormat,
         active: values.isActive,
         hasConfig: values.config !== "{}",
         countVariables: currentExtractedVariables.length,
@@ -177,7 +214,7 @@ export const NewPromptForm: React.FC<NewPromptFormProps> = (props) => {
       ? "Couldn't save the prompt version. Try again."
       : "Couldn't create the prompt. Try again.",
     fieldPaths: {
-      prompt: currentType === PromptType.Chat ? "chatPrompt" : "textPrompt",
+      prompt: contentField,
       labels: null,
     },
   });
@@ -189,7 +226,14 @@ export const NewPromptForm: React.FC<NewPromptFormProps> = (props) => {
 
     if (shouldLoadPlaygroundCache && playgroundCache) {
       form.setValue("type", PromptType.Chat);
-      setInitialMessages(playgroundCache.messages);
+      const templateFormat =
+        playgroundCache.templateFormat ?? DEFAULT_PROMPT_TEMPLATE_FORMAT;
+      form.setValue("templateFormat", templateFormat);
+      setInitialMessages(
+        templateFormat === "jinja2"
+          ? escapeLiteralMessages(playgroundCache.messages)
+          : playgroundCache.messages,
+      );
     } else if (initialPrompt?.type === PromptType.Chat) {
       setInitialMessages(initialPrompt.prompt);
     }
@@ -293,9 +337,19 @@ export const NewPromptForm: React.FC<NewPromptFormProps> = (props) => {
             Define your prompt template. You can use{" "}
             <code className="text-xs">{"{{variable}}"}</code> to insert
             variables into your prompt.
-            <b className="font-bold"> Note:</b> Variables must be alphabetical
-            characters or underscores. You can also link other text prompts
-            using the plus button.
+            {currentTemplateFormat === "jinja2" ? (
+              <>
+                {" "}
+                Jinja2 filters, conditions and loops are supported. You can also
+                link other Jinja2 text prompts using the plus button.
+              </>
+            ) : (
+              <>
+                <b className="font-bold"> Note:</b> Variables must be
+                alphabetical characters or underscores. You can also link other
+                text prompts using the plus button.
+              </>
+            )}
           </FormDescription>
           <Tabs
             value={form.watch("type")}
@@ -327,6 +381,40 @@ export const NewPromptForm: React.FC<NewPromptFormProps> = (props) => {
                 </span>
               </Tabs.List>
             ) : null}
+            <div className="mt-2">
+              <DesignSystemFormField
+                control={form.control}
+                name="templateFormat"
+                label="Template format"
+                description={
+                  initialPrompt
+                    ? "All versions of a prompt share one format. The SDK compile() method does not render Jinja2 yet."
+                    : "Can't be changed after the prompt is created. The SDK compile() method does not render Jinja2 yet."
+                }
+              >
+                {(field) => (
+                  <SelectInput
+                    id={field.id}
+                    ref={field.ref}
+                    value={field.value}
+                    // Radix emits an empty value when the form sets the value before its options mount.
+                    onValueChange={async (value) => {
+                      if (!value) return;
+                      field.onChange(value);
+                      await refreshContentError();
+                    }}
+                    onBlur={field.onBlur}
+                    aria-describedby={field.inputDescribedById}
+                    placeholder="Select a format"
+                    disabled={Boolean(initialPrompt)}
+                    options={[
+                      { value: "langfuse", label: "Langfuse variables" },
+                      { value: "jinja2", label: "Jinja2" },
+                    ]}
+                  />
+                )}
+              </DesignSystemFormField>
+            </div>
             {hadDraft && (
               <p
                 className={`text-muted-foreground mb-1 text-right text-xs ${initialPrompt ? "-mt-2" : "mt-1"}`}
@@ -361,6 +449,7 @@ export const NewPromptForm: React.FC<NewPromptFormProps> = (props) => {
                           value={field.value}
                           onChange={field.onChange}
                           onBlur={field.onBlur}
+                          templateFormat={currentTemplateFormat}
                         />
                       </FormControl>
                       <FormMessage />
@@ -380,6 +469,7 @@ export const NewPromptForm: React.FC<NewPromptFormProps> = (props) => {
                         {...field}
                         initialMessages={initialMessages}
                         projectId={projectId}
+                        templateFormat={currentTemplateFormat}
                       />
                       <FormMessage />
                     </>

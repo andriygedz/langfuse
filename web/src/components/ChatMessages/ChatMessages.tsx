@@ -153,6 +153,7 @@ export const ChatMessages: React.FC<ChatMessagesProps> = (props) => {
                     replaceMessage={props.replaceMessage}
                     availableRoles={props.availableRoles}
                     toolCallIds={props.toolCallIds}
+                    templateFormat={props.templateFormat}
                     registerRow={registerRow}
                   />
                 );

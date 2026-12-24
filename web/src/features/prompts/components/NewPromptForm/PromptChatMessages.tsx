@@ -12,6 +12,7 @@ import {
   type ChatMessageWithId,
   PromptChatMessageListSchema,
   ChatMessageType,
+  type PromptTemplateFormat,
 } from "@langfuse/shared";
 
 import { type NewPromptFormSchemaType } from "./validation";
@@ -29,7 +30,11 @@ import type { MessagesContext } from "@/src/components/ChatMessages/types";
 type PromptChatMessagesProps = ControllerRenderProps<
   NewPromptFormSchemaType,
   "chatPrompt"
-> & { initialMessages: unknown; projectId: string | undefined };
+> & {
+  initialMessages: unknown;
+  projectId: string | undefined;
+  templateFormat: PromptTemplateFormat;
+};
 
 const PROMPT_CHAT_MESSAGES_SEARCH_PAGE_ID = "prompt-chat-messages";
 
@@ -45,8 +50,10 @@ const PromptChatMessagesSearchSync = ({
 
 export const PromptChatMessages: React.FC<PromptChatMessagesProps> = ({
   onChange,
+  onBlur,
   initialMessages,
   projectId,
+  templateFormat,
 }) => {
   const searchRootRef = useRef<HTMLDivElement | null>(null);
   const [messages, setMessages] = useState<ChatMessageWithId[]>([]);
@@ -169,22 +176,26 @@ export const PromptChatMessages: React.FC<PromptChatMessagesProps> = ({
                   isOpen={isDialogOpen}
                   onClose={() => setIsDialogOpen(false)}
                   projectId={projectId}
+                  templateFormat={templateFormat}
                 />
               )}
             </div>
           </div>
 
-          <ChatMessages
-            {...{
-              messages,
-              addMessage,
-              setMessages,
-              deleteMessage,
-              updateMessage,
-              replaceMessage,
-              availableRoles,
-            }}
-          />
+          <div onBlur={onBlur}>
+            <ChatMessages
+              {...{
+                messages,
+                addMessage,
+                setMessages,
+                deleteMessage,
+                updateMessage,
+                replaceMessage,
+                availableRoles,
+                templateFormat,
+              }}
+            />
+          </div>
         </div>
       </MessageSearchPageProvider>
     </MessageSearchProvider>

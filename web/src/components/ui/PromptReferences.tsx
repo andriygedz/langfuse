@@ -5,6 +5,7 @@ import {
   PromptDependencyRegex,
   isValidVariableName,
   type ParsedPromptDependencyTag,
+  type PromptTemplateFormat,
 } from "@langfuse/shared";
 import { Badge } from "@/src/components/design-system/Badge/Badge";
 import { Button } from "@/src/components/ui/button";
@@ -218,7 +219,10 @@ const PromptVar = ({ text, isValid }: { text: string; isValid: boolean }) => (
   </span>
 );
 
-export const renderRichPromptContent = (content: string): React.ReactNode[] => {
+export const renderRichPromptContent = (
+  content: string,
+  templateFormat: PromptTemplateFormat = "langfuse",
+): React.ReactNode[] => {
   if (!content) return [];
 
   const createTextNode = (text: string, key: string) => (
@@ -266,7 +270,12 @@ export const renderRichPromptContent = (content: string): React.ReactNode[] => {
       const variable = match[2];
       parts.push(
         <React.Fragment key={`var-${index}-${variable}`}>
-          <PromptVar text={fullMatch} isValid={isValidVariableName(variable)} />
+          <PromptVar
+            text={fullMatch}
+            isValid={
+              templateFormat === "jinja2" || isValidVariableName(variable)
+            }
+          />
         </React.Fragment>,
       );
     }

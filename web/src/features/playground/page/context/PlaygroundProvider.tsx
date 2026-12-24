@@ -17,7 +17,14 @@ import { usePostHogClientCapture } from "@/src/features/posthog-analytics/usePos
 import useProjectIdFromURL from "@/src/hooks/useProjectIdFromURL";
 import {
   ChatMessageRole,
+  DEFAULT_PROMPT_TEMPLATE_FORMAT,
+  extractJinjaPromptVariables,
   extractVariables,
+  getJinjaPromptError,
+  JinjaTemplateError,
+  parseJinjaVariableInput,
+  type PromptTemplateFormat,
+  renderJinjaMessages,
   type ChatMessageWithId,
   type ChatMessageWithIdNoPlaceholders,
   type PromptVariable,
@@ -51,6 +58,12 @@ import {
 import { useSyncMessageSearchMessages } from "@/src/components/ChatMessages/messageSearch/MessageSearchProvider";
 import { getFinalModelParams } from "@/src/utils/getFinalModelParams";
 import { STREAMING_PREF_KEY } from "@/src/features/playground/page/storage/keys";
+import {
+  hasLiteralMark,
+  isLiteralMessage,
+  markLiteral,
+  withoutLiteralMark,
+} from "@/src/features/playground/page/utils/literalMessages";
 import { captureUnknownError } from "@/src/utils/captureUnknownError";
 
 type PlaygroundContextType = {
@@ -70,6 +83,7 @@ type PlaygroundContextType = {
   setStructuredOutputSchema: (schema: PlaygroundSchema | null) => void;
 
   sourcePrompt: PlaygroundSourcePrompt | null;
+  templateFormat: PromptTemplateFormat;
 
   output: string;
   outputReasoning: string;
@@ -119,6 +133,8 @@ export const PlaygroundProvider: React.FC<PlaygroundProviderProps> = ({
   const projectId = useProjectIdFromURL();
   const { playgroundCache, setPlaygroundCache } = usePlaygroundCache(windowId);
   const sourcePrompt = playgroundCache?.sourcePrompt ?? null;
+  const templateFormat =
+    playgroundCache?.templateFormat ?? DEFAULT_PROMPT_TEMPLATE_FORMAT;
   const [promptVariables, setPromptVariables] = useState<PromptVariable[]>([]);
   const [messagePlaceholders, setMessagePlaceholders] = useState<
     PlaceholderMessageFillIn[]
@@ -244,12 +260,8 @@ export const PlaygroundProvider: React.FC<PlaygroundProviderProps> = ({
   }, [playgroundCache, setModelParams]);
 
   const updatePromptVariables = useCallback(() => {
-    const messageContents = messages
-      .map((m) => ("content" in m ? m.content : m.name))
-      .join("\n");
-    const variables = extractVariables(messageContents)
-      .map((v) => v.trim())
-      .filter(Boolean);
+    const variables = getUsedVariableNames(messages, templateFormat);
+    if (!variables) return;
 
     setPromptVariables((prev) => {
       // Update isUsed flag
@@ -272,7 +284,7 @@ export const PlaygroundProvider: React.FC<PlaygroundProviderProps> = ({
 
       return next;
     });
-  }, [messages]);
+  }, [messages, templateFormat]);
 
   useEffect(updatePromptVariables, [messages, updatePromptVariables]);
   useSyncMessageSearchMessages(effectiveWindowId, messages);
@@ -280,12 +292,7 @@ export const PlaygroundProvider: React.FC<PlaygroundProviderProps> = ({
   const addMessage: PlaygroundContextType["addMessage"] = useCallback(
     (message) => {
       if (message.type === ChatMessageType.AssistantToolCall) {
-        const toolCallMessage = createEmptyMessage({
-          type: ChatMessageType.AssistantToolCall,
-          role: ChatMessageRole.Assistant,
-          content: message.content ?? "",
-          toolCalls: message.toolCalls,
-        });
+        const toolCallMessage = createEmptyMessage(message);
         const toolResultMessages: ChatMessageWithId[] = [];
 
         for (const toolCall of message.toolCalls) {
@@ -341,7 +348,11 @@ export const PlaygroundProvider: React.FC<PlaygroundProviderProps> = ({
   const replaceMessage: PlaygroundContextType["replaceMessage"] = useCallback(
     (id, message) => {
       setMessages((prev) =>
-        prev.map((m) => (m.id === id ? { id, ...message } : m)),
+        prev.map((m) => {
+          if (m.id !== id) return m;
+          const replacement = { id, ...message };
+          return hasLiteralMark(m) ? markLiteral(replacement) : replacement;
+        }),
       );
     },
     [],
@@ -371,17 +382,22 @@ export const PlaygroundProvider: React.FC<PlaygroundProviderProps> = ({
           promptVariables,
           messages,
           messagePlaceholders,
+          templateFormat,
         );
 
         if (finalMessages.length === 0) {
           throw new Error("Add at least one message with content to run.");
         }
 
-        const leftOverVariables = extractVariables(
-          finalMessages
-            .map((m) => (typeof m.content === "string" ? m.content : ""))
-            .join("\n"),
-        );
+        // Rendered Jinja2 output may legitimately contain {{ }}.
+        const leftOverVariables =
+          templateFormat === "jinja2"
+            ? []
+            : extractVariables(
+                finalMessages
+                  .map((m) => (typeof m.content === "string" ? m.content : ""))
+                  .join("\n"),
+              );
 
         if (!modelParams.provider.value || !modelParams.model.value) {
           throw new Error("Select a model to run this window.");
@@ -484,6 +500,7 @@ export const PlaygroundProvider: React.FC<PlaygroundProviderProps> = ({
           tools,
           structuredOutputSchema,
           sourcePrompt,
+          templateFormat,
         });
         capture("playground:execute_button_click", {
           inputLength: finalMessages.length,
@@ -521,6 +538,7 @@ export const PlaygroundProvider: React.FC<PlaygroundProviderProps> = ({
       setPlaygroundCache,
       structuredOutputSchema,
       sourcePrompt,
+      templateFormat,
       projectId,
     ],
   );
@@ -611,6 +629,7 @@ export const PlaygroundProvider: React.FC<PlaygroundProviderProps> = ({
         tools,
         structuredOutputSchema,
         sourcePrompt,
+        templateFormat,
       });
     }
   }, [
@@ -622,6 +641,7 @@ export const PlaygroundProvider: React.FC<PlaygroundProviderProps> = ({
     tools,
     structuredOutputSchema,
     sourcePrompt,
+    templateFormat,
     setPlaygroundCache,
     cacheLoaded,
   ]);
@@ -742,6 +762,7 @@ export const PlaygroundProvider: React.FC<PlaygroundProviderProps> = ({
         setStructuredOutputSchema,
 
         sourcePrompt,
+        templateFormat,
 
         messages,
         addMessage,
@@ -1044,12 +1065,64 @@ async function getChatCompletionNonStreaming(
   };
 }
 
+/** Returns null while a Jinja2 template is invalid, such as half-typed. */
+function getUsedVariableNames(
+  messages: ChatMessageWithId[],
+  templateFormat: PromptTemplateFormat,
+): string[] | null {
+  if (templateFormat === "jinja2") {
+    const templates = messages.filter((m) => !isLiteralMessage(m));
+    return getJinjaPromptError(templates) === null
+      ? extractJinjaPromptVariables(templates)
+      : null;
+  }
+
+  const messageContents = messages
+    .map((m) => ("content" in m ? m.content : m.name))
+    .join("\n");
+  return extractVariables(messageContents)
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
+function renderPlaygroundJinja(
+  messages: ChatMessageWithId[],
+  promptVariables: PromptVariable[],
+): ChatMessageWithId[] {
+  // An empty value leaves the variable undefined, so `default` applies.
+  const variables = Object.fromEntries(
+    promptVariables
+      .filter((v) => v.isUsed && v.value)
+      .map((v) => [v.name, parseJinjaVariableInput(v.value)]),
+  );
+
+  try {
+    const rendered = new Map(
+      renderJinjaMessages(
+        messages.filter((m) => !isLiteralMessage(m)),
+        variables,
+      ).map((m) => [m.id, m]),
+    );
+    return messages.map((m) => rendered.get(m.id) ?? m);
+  } catch (error) {
+    if (!(error instanceof JinjaTemplateError)) throw error;
+    throw new PlaygroundRunError(
+      `Couldn't render the Jinja2 template: ${error.message}`,
+      { errorOrigin: "frontend", errorCategory: "user_input" },
+    );
+  }
+}
+
 function getFinalMessages(
   promptVariables: PromptVariable[],
   messages: ChatMessageWithId[],
   messagePlaceholders: PlaceholderMessageFillIn[],
+  templateFormat: PromptTemplateFormat,
 ): ChatMessageWithIdNoPlaceholders[] {
-  const missingVariables = promptVariables.filter((v) => !v.value && v.isUsed);
+  const isJinja = templateFormat === "jinja2";
+  const missingVariables = isJinja
+    ? []
+    : promptVariables.filter((v) => !v.value && v.isUsed);
   if (missingVariables.length > 0) {
     throw new PlaygroundRunError(
       `Set a value for these variables before running: ${missingVariables
@@ -1085,14 +1158,15 @@ function getFinalMessages(
     {} as Record<string, string>,
   );
 
-  const compiledMessages = compileChatMessagesWithIds(
-    messages,
-    placeholderValues,
-    textVariables,
-  );
+  const compiledMessages = isJinja
+    ? compileChatMessagesWithIds(
+        renderPlaygroundJinja(messages, promptVariables),
+        placeholderValues,
+      )
+    : compileChatMessagesWithIds(messages, placeholderValues, textVariables);
 
   // Filter empty messages (except tool calls), e.g. if placeholder value was empty
-  return compiledMessages.filter((m) => {
+  return compiledMessages.map(withoutLiteralMark).filter((m) => {
     // Standard ChatMessage filtering
     if (typeof m.content === "string") {
       return (

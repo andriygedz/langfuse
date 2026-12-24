@@ -1,12 +1,19 @@
 import React from "react";
-import { act, renderHook } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatMessageRole, ChatMessageType, LLMAdapter } from "@langfuse/shared";
 
+import { GenerationOutput } from "../components/GenerationOutput";
+import { type PlaygroundCache } from "../types";
 import { PlaygroundProvider, usePlaygroundContext } from "./PlaygroundProvider";
 
-const { mockCapture } = vi.hoisted(() => ({
+const { mockCapture, mockCache, mockSetModelParams } = vi.hoisted(() => ({
   mockCapture: vi.fn(),
+  mockSetModelParams: vi.fn(),
+  mockCache: {
+    current: null as PlaygroundCache,
+    set: vi.fn<(cache: PlaygroundCache) => void>(),
+  },
 }));
 
 vi.mock("@/src/features/posthog-analytics/usePostHogClientCapture", () => ({
@@ -26,8 +33,8 @@ vi.mock(
 
 vi.mock("../hooks/usePlaygroundCache", () => ({
   default: () => ({
-    playgroundCache: null,
-    setPlaygroundCache: vi.fn(),
+    playgroundCache: mockCache.current,
+    setPlaygroundCache: mockCache.set,
   }),
 }));
 
@@ -44,7 +51,7 @@ vi.mock("../hooks/useModelParams", () => ({
       maxReasoningTokens: { value: 0, enabled: false },
       providerOptions: { value: {}, enabled: false },
     },
-    setModelParams: vi.fn(),
+    setModelParams: mockSetModelParams,
     availableProviders: ["openai"],
     availableModels: ["gpt-4.1"],
     updateModelParamValue: vi.fn(),
@@ -201,5 +208,201 @@ describe("PlaygroundProvider inline run errors", () => {
 
     expect(result.current.outputError).toBeNull();
     expect(result.current.output).toBe("Streamed reply");
+  });
+});
+
+describe("PlaygroundProvider Jinja2 prompts", () => {
+  const originalFetch = globalThis.fetch;
+
+  const renderPlayground = (cache: PlaygroundCache) => {
+    mockCache.current = cache;
+    return renderHook(() => usePlaygroundContext(), {
+      wrapper: createWrapper("window-jinja"),
+    }).result;
+  };
+
+  const userMessage = (content: string) => ({
+    id: "msg-1",
+    type: ChatMessageType.User as const,
+    role: ChatMessageRole.User as const,
+    content,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    mockCache.current = null;
+  });
+
+  it("renders authored messages with typed values and leaves placeholder messages as text", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ content: "ok" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    globalThis.fetch = fetchMock;
+
+    const result = renderPlayground({
+      messages: [
+        userMessage(
+          "{% for item in items %}[{{ item }}]{% endfor %} {{ tone | default('neutral') }}",
+        ),
+        { type: ChatMessageType.Placeholder, name: "history" },
+      ],
+      messagePlaceholders: [
+        {
+          name: "history",
+          value: [userMessage("{{ 7 * 7 }} {{literal}}")],
+          isUsed: true,
+        },
+      ],
+      templateFormat: "jinja2",
+    });
+
+    act(() => {
+      result.current.updatePromptVariableValue("items", '["a", "b"]');
+    });
+    await act(async () => {
+      await result.current.handleSubmit(false);
+    });
+
+    expect(result.current.outputError).toBeNull();
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(
+      body.messages.map((message: { content: string }) => message.content),
+    ).toEqual(["[a][b] neutral", "{{ 7 * 7 }} {{literal}}"]);
+  });
+
+  it("sends tool results and added model output as text", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ content: "ok" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    globalThis.fetch = fetchMock;
+    mockCache.current = {
+      messages: [
+        userMessage("{{ topic }}"),
+        {
+          type: ChatMessageType.ToolResult,
+          role: ChatMessageRole.Tool,
+          content: "{{ 7 * 7 }}",
+          toolCallId: "call-1",
+        },
+      ],
+      output: "Use ${{ secrets.TOKEN }} {% if x %}",
+      templateFormat: "jinja2",
+    };
+    const { result } = renderHook(() => usePlaygroundContext(), {
+      wrapper: ({ children }) => (
+        <PlaygroundProvider windowId="window-literal">
+          <GenerationOutput />
+          {children}
+        </PlaygroundProvider>
+      ),
+    });
+
+    fireEvent.click(screen.getByTitle("Add as assistant message"));
+    const reply = result.current.messages.at(-1)!;
+    act(() => {
+      result.current.updateMessage(
+        ChatMessageType.AssistantText,
+        reply.id,
+        "content",
+        "Edited ${{ secrets.TOKEN }} {% if x %}",
+      );
+    });
+    act(() => {
+      result.current.replaceMessage(reply.id, {
+        type: ChatMessageType.User,
+        role: ChatMessageRole.User,
+        content: "Edited ${{ secrets.TOKEN }} {% if x %}",
+      });
+    });
+
+    expect(result.current.promptVariables.map(({ name }) => name)).toEqual([
+      "topic",
+    ]);
+    expect(mockCache.set.mock.lastCall?.[0]?.messages.at(-1)).toMatchObject({
+      isLiteral: true,
+    });
+
+    act(() => {
+      result.current.updatePromptVariableValue("topic", "CI");
+    });
+    await act(async () => {
+      await result.current.handleSubmit(false);
+    });
+
+    expect(result.current.outputError).toBeNull();
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body.messages).toEqual([
+      expect.objectContaining({ content: "CI" }),
+      expect.objectContaining({ content: "{{ 7 * 7 }}" }),
+      {
+        id: reply.id,
+        type: ChatMessageType.User,
+        role: ChatMessageRole.User,
+        content: "Edited ${{ secrets.TOKEN }} {% if x %}",
+      },
+    ]);
+  });
+
+  it("keeps the format in every cache write", async () => {
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ content: "ok" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const result = renderPlayground({
+      messages: [userMessage("Hi")],
+      templateFormat: "jinja2",
+    });
+
+    await act(async () => {
+      await result.current.handleSubmit(false);
+    });
+
+    const formats = mockCache.set.mock.calls.map(
+      ([cache]) => cache?.templateFormat,
+    );
+    expect(formats.length).toBeGreaterThan(1);
+    expect(new Set(formats)).toEqual(new Set(["jinja2"]));
+  });
+
+  it("keeps variable values while a tag is half-typed and reports the syntax error on run", async () => {
+    const result = renderPlayground({
+      messages: [userMessage("{{ user.name }}")],
+      templateFormat: "jinja2",
+    });
+    act(() => {
+      result.current.updatePromptVariableValue("user", '{"name": "Ada"}');
+    });
+
+    act(() => {
+      result.current.setMessages([userMessage("{{ user.name }} {% if")]);
+    });
+
+    expect(result.current.promptVariables).toEqual([
+      { name: "user", value: '{"name": "Ada"}', isUsed: true },
+    ]);
+
+    await act(async () => {
+      await result.current.handleSubmit(false);
+    });
+
+    expect(result.current.outputError).toContain(
+      "Couldn't render the Jinja2 template",
+    );
+    expect(mockCapture).toHaveBeenCalledWith(
+      "playground:run_failed",
+      expect.objectContaining({ errorCategory: "user_input" }),
+    );
   });
 });

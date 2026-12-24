@@ -8,6 +8,7 @@ import { ChatMessageRole, ChatMessageType } from "@langfuse/shared";
 import { BracesIcon, Check, Copy, Plus, RotateCw } from "@langfuse/icons";
 import { ToolCallCard } from "@/src/components/ChatMessages/ToolCallCard";
 import { copyTextToClipboard } from "@/src/utils/clipboard";
+import { markLiteral } from "@/src/features/playground/page/utils/literalMessages";
 import { ThinkingBlock } from "@/src/features/traces/components/ThinkingBlock";
 import { captureUnknownError } from "@/src/utils/captureUnknownError";
 
@@ -42,19 +43,22 @@ export const GenerationOutput = () => {
 
   const handleAddAssistantMessage = () => {
     setIsAdded(true);
-    const newMessage =
-      outputToolCalls.length > 0
-        ? addMessage({
-            type: ChatMessageType.AssistantToolCall,
-            role: ChatMessageRole.Assistant,
-            content: output,
-            toolCalls: outputToolCalls,
-          })
-        : addMessage({
-            type: ChatMessageType.AssistantText,
-            role: ChatMessageRole.Assistant,
-            content: output,
-          });
+    const newMessage = addMessage(
+      markLiteral(
+        outputToolCalls.length > 0
+          ? {
+              type: ChatMessageType.AssistantToolCall,
+              role: ChatMessageRole.Assistant,
+              content: output,
+              toolCalls: outputToolCalls,
+            }
+          : {
+              type: ChatMessageType.AssistantText,
+              role: ChatMessageRole.Assistant,
+              content: output,
+            },
+      ),
+    );
     // Scroll the appended row into view without stealing focus: this is a
     // programmatic add from the Output panel, so unlike the Add-message button
     // path (focus=true) we shouldn't yank the caret into the new editor. For a

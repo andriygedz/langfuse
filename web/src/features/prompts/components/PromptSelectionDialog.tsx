@@ -16,12 +16,14 @@ import { api } from "@/src/utils/api";
 import { CopyIcon, SquareArrowOutUpRight } from "@langfuse/icons";
 import { copyTextToClipboard } from "@/src/utils/clipboard";
 import { getPromptDetailHref } from "@/src/features/prompts/utils";
+import { type PromptTemplateFormat } from "@langfuse/shared";
 
 type PromptSelectionDialogProps = {
   isOpen: boolean;
   onClose: () => void;
   onSelect?: (tag: string) => void;
   projectId: string;
+  templateFormat: PromptTemplateFormat;
 };
 
 export function PromptSelectionDialog({
@@ -29,6 +31,7 @@ export function PromptSelectionDialog({
   onClose,
   onSelect,
   projectId,
+  templateFormat,
 }: PromptSelectionDialogProps) {
   const [selectedPromptName, setSelectedPromptName] = useState<string>("");
   const [selectedTag, setSelectedTag] = useState<string>("");
@@ -67,7 +70,7 @@ export function PromptSelectionDialog({
     }
   }, [selectedPromptName, selectedVersionOrLabel, selectionType]);
 
-  const { data: promptOptions } = api.prompts.getPromptLinkOptions.useQuery(
+  const { data: allPromptOptions } = api.prompts.getPromptLinkOptions.useQuery(
     {
       projectId,
     },
@@ -80,6 +83,9 @@ export function PromptSelectionDialog({
     },
   );
 
+  const promptOptions = allPromptOptions?.filter(
+    (option) => option.templateFormat === templateFormat,
+  );
   const selectedPrompt = promptOptions?.find(
     (option) => option.name === selectedPromptName,
   );
@@ -126,7 +132,8 @@ export function PromptSelectionDialog({
                 }
               />
               <p className="text-muted-foreground text-xs">
-                Only text prompts can be referenced inline.
+                Only text prompts with the same template format can be
+                referenced inline.
               </p>
             </div>
 

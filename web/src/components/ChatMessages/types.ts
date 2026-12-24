@@ -2,6 +2,7 @@ import type {
   ChatMessage,
   ChatMessageWithId,
   PlaceholderMessage,
+  PromptTemplateFormat,
 } from "@langfuse/shared";
 
 export type MessagesContext = {
@@ -25,4 +26,5 @@ export type MessagesContext = {
   replaceMessage: (id: string, message: ChatMessage) => void;
   availableRoles?: string[]; // Only defined if user has extended default roles (ChatMessageRole) with custom roles via SDK/API
   toolCallIds?: string[];
+  templateFormat?: PromptTemplateFormat;
 };

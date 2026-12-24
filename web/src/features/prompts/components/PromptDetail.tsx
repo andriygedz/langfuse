@@ -11,7 +11,7 @@ import type { z } from "zod";
 import { shouldRenderMessageForContentMode } from "@/src/features/traces/fns/chatMessageUtils";
 import { PromptMessagePreview } from "./PromptMessagePreview/PromptMessagePreview";
 import { Tabs } from "@/src/components/design-system/Tabs/Tabs";
-import { BadgeShell } from "@/src/components/design-system/Badge/Badge";
+import { Badge, BadgeShell } from "@/src/components/design-system/Badge/Badge";
 import { IconButton } from "@/src/components/design-system/IconButton/IconButton";
 import { DetailViewHeaderShell } from "@/src/features/traces/components/DetailViewHeaderShell";
 import { JSONView } from "@/src/components/ui/CodeJsonViewer";
@@ -22,7 +22,9 @@ import { api } from "@/src/utils/api";
 import { getNumberFromMap } from "@/src/utils/map-utils";
 import { cn } from "@/src/utils/tailwind";
 import {
+  extractJinjaPromptVariables,
   extractVariables,
+  getJinjaPromptError,
   PRODUCTION_LABEL,
   PromptType,
   ChatMlArraySchema,
@@ -289,13 +291,20 @@ export const PromptDetail = ({
     return <div className="p-3">Loading...</div>;
   }
 
-  const extractedVariables = prompt
-    ? extractVariables(
-        prompt?.type === PromptType.Text
+  const isJinja = prompt.templateFormat === "jinja2";
+
+  const getJinjaVariables = () =>
+    getJinjaPromptError(prompt.prompt) === null
+      ? extractJinjaPromptVariables(prompt.prompt)
+      : [];
+
+  const extractedVariables = isJinja
+    ? getJinjaVariables()
+    : extractVariables(
+        prompt.type === PromptType.Text
           ? (prompt.prompt?.toString() ?? "")
           : JSON.stringify(prompt.prompt),
-      )
-    : [];
+      );
 
   const segments = promptName.split("/").filter((s) => s.trim());
   const folderPath = segments.length > 1 ? segments.slice(0, -1).join("/") : "";
@@ -559,6 +568,7 @@ export const PromptDetail = ({
                   <BadgeShell color="inverted" size="lg">
                     # {prompt.version}
                   </BadgeShell>
+                  {isJinja && <Badge size="lg" text="Jinja2" />}
                   <span
                     className="ph-no-capture text-primary min-w-0 truncate text-lg leading-6 font-bold"
                     title={prompt.commitMessage ?? prompt.name}
@@ -813,7 +823,10 @@ export const PromptDetail = ({
                       />
                     ) : (
                       <CodeSection title="Text Prompt" content={prompt.prompt}>
-                        {renderRichPromptContent(prompt.prompt)}
+                        {renderRichPromptContent(
+                          prompt.prompt,
+                          isJinja ? "jinja2" : "langfuse",
+                        )}
                       </CodeSection>
                     )
                   ) : (

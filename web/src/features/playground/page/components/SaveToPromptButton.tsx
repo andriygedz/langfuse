@@ -27,14 +27,14 @@ export const SaveToPromptButton = ({
   children: React.ReactNode;
 }) => {
   const [selectedPromptId, setSelectedPromptId] = useState("");
-  const { modelParams, messages, output, promptVariables } =
+  const { modelParams, messages, output, promptVariables, templateFormat } =
     usePlaygroundContext();
   const capture = usePostHogClientCapture();
   const router = useRouter();
   const projectId = useProjectIdFromURL();
   const { setPlaygroundCache } = usePlaygroundCache();
 
-  const allChatPromptNamesWithIds =
+  const matchingChatPrompts =
     api.prompts.allNames
       .useQuery(
         {
@@ -43,10 +43,10 @@ export const SaveToPromptButton = ({
         },
         { enabled: Boolean(projectId) },
       )
-      .data?.map((prompt) => ({
-        name: prompt.name,
-        id: prompt.id,
-      })) ?? [];
+      .data?.filter((prompt) => prompt.templateFormat === templateFormat) ?? [];
+  const selectedPrompt = matchingChatPrompts.find(
+    (prompt) => prompt.id === selectedPromptId,
+  );
 
   const handleNewPrompt = async () => {
     capture("playground:save_to_new_prompt_button_click", { projectId });
@@ -56,6 +56,7 @@ export const SaveToPromptButton = ({
       messages,
       output,
       promptVariables,
+      templateFormat,
     });
 
     await router.push(
@@ -64,6 +65,7 @@ export const SaveToPromptButton = ({
   };
 
   const handleNewPromptVersion = async () => {
+    if (!selectedPrompt) return;
     capture("playground:save_to_prompt_version_button_click", { projectId });
 
     setPlaygroundCache({
@@ -71,10 +73,11 @@ export const SaveToPromptButton = ({
       messages,
       output,
       promptVariables,
+      templateFormat,
     });
 
     await router.push(
-      `/project/${projectId}/prompts/new?promptId=${selectedPromptId}&loadPlaygroundCache=true`,
+      `/project/${projectId}/prompts/new?promptId=${selectedPrompt.id}&loadPlaygroundCache=true`,
     );
   };
 
@@ -93,7 +96,7 @@ export const SaveToPromptButton = ({
           />
           <InputCommandEmpty>
             No chat prompt found
-            <DocPopup description="Prompts from the playground can only be saved to 'chat' prompts as they include multiple system/user messages.">
+            <DocPopup description="Prompts from the playground can only be saved to 'chat' prompts as they include multiple system/user messages. The template format must also match.">
               {({ getTriggerProps }) => (
                 <DocPopupTrigger triggerProps={getTriggerProps()} />
               )}
@@ -101,14 +104,14 @@ export const SaveToPromptButton = ({
           </InputCommandEmpty>
           <InputCommandGroup className="mt-2">
             <InputCommandList>
-              {allChatPromptNamesWithIds.map((chatPrompt) => (
+              {matchingChatPrompts.map((chatPrompt) => (
                 <InputCommandItem
                   key={chatPrompt.id}
                   title={chatPrompt.name}
                   value={chatPrompt.name}
                   onSelect={(currentValue) => {
                     const promptId =
-                      allChatPromptNamesWithIds.find(
+                      matchingChatPrompts.find(
                         (prompt) => prompt.name === currentValue,
                       )?.id ?? "";
 
@@ -136,7 +139,7 @@ export const SaveToPromptButton = ({
         </InputCommand>
         <Button
           className="mt-2 w-full"
-          disabled={!Boolean(selectedPromptId)}
+          disabled={!selectedPrompt}
           onClick={handleNewPromptVersion}
         >
           Save as new prompt version

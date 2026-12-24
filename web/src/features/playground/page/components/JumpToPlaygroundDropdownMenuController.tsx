@@ -30,6 +30,8 @@ import {
   OpenAIResponseFormatSchema,
   type Prisma,
   type PlaceholderMessage,
+  DEFAULT_PROMPT_TEMPLATE_FORMAT,
+  type PromptTemplateFormat,
   PromptType,
   isGenerationLike,
   normalizeInput,
@@ -258,6 +260,11 @@ const parsePrompt = (
     initialMessagesFingerprint: getMessagesFingerprint(messages),
   });
 
+  const templateFormat: PromptTemplateFormat =
+    prompt.templateFormat === "jinja2"
+      ? "jinja2"
+      : DEFAULT_PROMPT_TEMPLATE_FORMAT;
+
   if (prompt.type === PromptType.Chat) {
     try {
       const inResult = normalizeInput(prompt.resolvedPrompt);
@@ -272,7 +279,11 @@ const parsePrompt = (
 
       if (messages.length === 0) return null;
 
-      return { messages, sourcePrompt: asSourcePrompt(messages) };
+      return {
+        messages,
+        sourcePrompt: asSourcePrompt(messages),
+        templateFormat,
+      };
     } catch {
       return null;
     }
@@ -287,7 +298,11 @@ const parsePrompt = (
       }),
     ];
 
-    return { messages, sourcePrompt: asSourcePrompt(messages) };
+    return {
+      messages,
+      sourcePrompt: asSourcePrompt(messages),
+      templateFormat,
+    };
   }
 };
 

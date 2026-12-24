@@ -6,17 +6,20 @@ import { PromptSelectionDialog } from "@/src/features/prompts/components/PromptS
 import useProjectIdFromURL from "@/src/hooks/useProjectIdFromURL";
 import { type ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { Plus } from "@langfuse/icons";
+import { type PromptTemplateFormat } from "@langfuse/shared";
 
 type PromptLinkingEditorProps = {
   value: string;
   onChange?: (value: string) => void;
   onBlur?: () => void;
+  templateFormat: PromptTemplateFormat;
 };
 
 export function PromptLinkingEditor({
   value,
   onChange,
   onBlur,
+  templateFormat,
 }: PromptLinkingEditorProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const projectId = useProjectIdFromURL();
@@ -55,7 +58,7 @@ export function PromptLinkingEditor({
         value={value}
         onChange={onChange}
         onBlur={onBlur}
-        mode="prompt"
+        mode={templateFormat === "jinja2" ? "jinja2" : "prompt"}
         minHeight={200}
         maxHeight="60vh"
         editorRef={editorRef}
@@ -78,6 +81,7 @@ export function PromptLinkingEditor({
           onClose={() => setIsDialogOpen(false)}
           onSelect={handlePromptSelect}
           projectId={projectId}
+          templateFormat={templateFormat}
         />
       )}
     </div>

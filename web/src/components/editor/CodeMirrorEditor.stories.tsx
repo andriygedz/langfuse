@@ -31,6 +31,16 @@ export const Json = meta.story({
   },
 });
 
+export const Jinja2 = meta.story({
+  args: {
+    value:
+      "# Instructions\n{# Not sent to the model #}\n{% for item in items %}\n- {{ item.name | upper }}\n{% endfor %}",
+    mode: "jinja2",
+    onChange: fn(),
+    minHeight: 120,
+  },
+});
+
 function isReconfigureSpec(value: unknown): boolean {
   if (!value || typeof value !== "object" || !("effects" in value)) {
     return false;
@@ -61,6 +71,25 @@ export const BlocksSessionRecording = meta.story({
       expect(canvasElement.querySelector(".cm-editor")).toBeTruthy();
     });
     expect(canvasElement.querySelector(".ph-no-capture")).toBeInTheDocument();
+  },
+});
+
+export const HighlightsJinja2TagsOnly = meta.story({
+  name: "(Test) Highlights Jinja2 Tags Only",
+  args: {
+    value: "# Heading and #5\n{{ name | upper }}",
+    mode: "jinja2",
+    onChange: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const [heading, expression] = await waitFor(() => {
+      const lines = canvasElement.querySelectorAll(".cm-line");
+      expect(lines).toHaveLength(2);
+      expect(lines[1]?.querySelector("span")).toBeTruthy();
+      return lines;
+    });
+    expect(heading?.querySelector("span")).toBeNull();
+    expect(expression).toHaveTextContent("{{ name | upper }}");
   },
 });
 

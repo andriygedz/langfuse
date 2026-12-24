@@ -5,6 +5,7 @@ import {
   type LlmTool,
   type LLMToolDefinition,
   type PlaceholderMessage,
+  type PromptTemplateFormat,
   type PromptVariable,
   type UIModelParams,
 } from "@langfuse/shared";
@@ -44,6 +45,8 @@ export type PlaygroundCache = {
   tools?: PlaygroundTool[];
   structuredOutputSchema?: PlaygroundSchema | null;
   sourcePrompt?: PlaygroundSourcePrompt | null;
+  /** Missing means the default format. */
+  templateFormat?: PromptTemplateFormat;
 } | null;
 
 // Multi-window types and interfaces
